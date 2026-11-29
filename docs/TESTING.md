@@ -43,13 +43,23 @@ OpenFOAM GUI 1.0.0 — self check
 `.github/workflows/release.yml` builds every artifact on the tagged commit and
 exercises it before the release is published. What each artifact proves:
 
+Release run for tag `v1.0.0`:
+[46256874313](https://github.com/x7z9/OpenFOAM-GUI/actions/runs/46256874313)
+— all three jobs green (build-linux, build-windows, release) and the release is
+published at <https://github.com/x7z9/OpenFOAM-GUI/releases/tag/v1.0.0>.
+
 | Artifact | OS (runner) | Verified by | Result |
 |---|---|---|---|
-| `OpenFOAM-GUI-1.0.0-windows-x64.msi` | windows-latest | `msiexec /qn` install → installed exe `--self-check` + `--smoke-ui` → `msiexec /x /qn` uninstall | see release run |
-| `OpenFOAM-GUI-1.0.0-windows-x64.exe` | windows-latest | `--self-check` + `--smoke-ui` offscreen on the exe | see release run |
-| `OpenFOAM-GUI-1.0.0-windows-x64.zip` | windows-latest | bundle `--self-check` + `--smoke-ui` | see release run |
-| `openfoam-gui_1.0.0_amd64.deb` | ubuntu-24.04 | `sudo dpkg -i` → `openfoam-gui` on PATH `--self-check` + `--smoke-ui` | see release run |
-| `openfoam-gui-1.0.0-linux-x64.tar.gz` | ubuntu-24.04 | bundle `--self-check` + `--smoke-ui`; `install.sh` for user-level install | see release run |
+| `OpenFOAM-GUI-1.0.0-windows-x64.msi` | windows-latest | `msiexec /qn` install → installed exe `--self-check` + `--smoke-ui` → `msiexec /x /qn` uninstall | PASS (run 46256874313; install+smoke+uninstall in ~16 s via `pwsh`) |
+| `OpenFOAM-GUI-1.0.0-windows-x64.exe` | windows-latest | `--self-check` + `--smoke-ui` offscreen on the exe | PASS |
+| `OpenFOAM-GUI-1.0.0-windows-x64.zip` | windows-latest | bundle `--self-check` + `--smoke-ui` | PASS |
+| `openfoam-gui_1.0.0_amd64.deb` | ubuntu-24.04 | `sudo dpkg -i` → `openfoam-gui` on PATH `--self-check` + `--smoke-ui` | PASS |
+| `openfoam-gui-1.0.0-linux-x64.tar.gz` | ubuntu-24.04 | bundle `--self-check` + `--smoke-ui`; `install.sh` for user-level install | PASS |
+
+Known flaky detail worth recording: invoking `msiexec` from Git Bash under
+`timeout`/`||` semantics hung indefinitely in run 46253934949 (the per-user MSI
+itself was fine). The install/uninstall verification now runs under `pwsh` with
+timestamped progress and hard timeouts; it passes.
 
 `--smoke-ui` boots the real `MainWindow` offscreen and visits every page, so
 Qt plugin bundling is genuinely exercised. It does not prove interactive UX or
