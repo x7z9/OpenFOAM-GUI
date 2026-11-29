@@ -129,6 +129,7 @@ def build(bundle: Path, out: Path, version: str, upgrade_code: str, icon: Path) 
         dirs="\n".join(lines),
     )
     wxs = wxs.replace("  </Package>", "\n".join(group_lines) + "\n  </Package>")
+    out.parent.mkdir(parents=True, exist_ok=True)  # packaging/windows/ is gitignored
     out.write_text(wxs, encoding="utf-8")
     print(f"wrote {out}: {len(file_entries)} files, {len(tree)} directories")
 
