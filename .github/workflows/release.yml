@@ -80,22 +80,35 @@ jobs:
             Write-Host '::warning::MpCmdRun.exe not found - Defender scan SKIPPED'
             exit 0
           }
+          try {
+            & $mp -Scan -ScanType 3 -File "$env:SystemRoot\System32\notepad.exe" -DisableRemediation *>&1 | Out-Null
+            Write-Host "::warning::MpCmdRun clean-file exit code: $LASTEXITCODE"
+          } catch { Write-Host "::warning::clean-file scan error: $($_.Exception.Message)" }
           Write-Host "=== $mp -Scan -ScanType 3 -File dist -DisableRemediation"
-          & $mp -Scan -ScanType 3 -File dist -DisableRemediation | Out-File scan-output.txt
+          & $mp -Scan -ScanType 3 -File dist -DisableRemediation *>&1 | Out-File scan-output.txt
           $rc = $LASTEXITCODE
           Write-Host "MpCmdRun exit code: $rc (0 = no threats, 2 = threat found)"
           if (Test-Path scan-output.txt) { Get-Content scan-output.txt | Write-Host }
-          $hits = @(Select-String -Path scan-output.txt -Pattern 'threat|malware|virus|trojan|infected|found' -AllMatches -ErrorAction SilentlyContinue |
-                    Select-Object -First 20)
+          $hits = @(Select-String -Path scan-output.txt -Pattern 'threat|malware|virus|trojan|infected|found|error|warn' -AllMatches -ErrorAction SilentlyContinue |
+                    Select-Object -First 25)
           foreach ($h in $hits) { Write-Host "::warning::scan-output: $($h.Line.Trim())" }
-          $logDir = Join-Path $env:ProgramData 'Microsoft\Windows Defender\Scans'
+          $logDir = Join-Path $env:ProgramData 'Microsoft\Windows Defender\Support'
           $mplog = Get-ChildItem $logDir -Filter 'mplog-*.log' -ErrorAction SilentlyContinue |
                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if ($mplog) {
-            $lines = @(Select-String -Path $mplog.FullName -Pattern 'threat|malware|virus|trojan|detected|signature' -ErrorAction SilentlyContinue |
-                       Select-Object -Last 20)
+            Write-Host "=== mplog: $($mplog.FullName)"
+            $lines = @(Select-String -Path $mplog.FullName -Pattern 'threat|malware|virus|trojan|detected|signature|PUA' -ErrorAction SilentlyContinue |
+                       Select-Object -Last 25)
             foreach ($l in $lines) { Write-Host "::warning::mplog: $($l.Line.Trim())" }
-          }
+          } else { Write-Host "::warning::no mplog-*.log found under $logDir" }
+          try {
+            $dets = @(Get-MpThreatDetection -ErrorAction Stop | Sort-Object InitialDetectionTime -Descending | Select-Object -First 5)
+            foreach ($d in $dets) { Write-Host "::warning::Get-MpThreatDetection: ThreatID=$($d.ThreatID) Process=$($d.ProcessName) Resources=$($d.Resources -join ';')" }
+            if ($dets.Count -eq 0) { Write-Host '::warning::Get-MpThreatDetection returned 0 entries' }
+          } catch { Write-Host "::warning::Get-MpThreatDetection failed: $($_.Exception.Message)" }
+          try {
+            Get-MpThreat -ErrorAction Stop | ForEach-Object { Write-Host "::warning::Get-MpThreat: $($_.ThreatName)" }
+          } catch { Write-Host "::warning::Get-MpThreat failed: $($_.Exception.Message)" }
           if ($rc -eq 2) { Write-Host '::error::Microsoft Defender reported threats in dist/ (details in warnings above)'; exit 1 }
           exit 0
       - name: Sign single-file exe (Authenticode, if cert configured)
