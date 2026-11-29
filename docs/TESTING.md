@@ -14,6 +14,12 @@ check was not run, that is stated explicitly rather than implied.
 | Unit: parsers | `pytest tests/test_parsers.py` | solver log steps/residuals/Courant, checkMesh OK/bad, force .dat formats, `bc_edit` round-trip + backups | PASS |
 | Unit: runner | `pytest tests/test_runner.py` | timeout kills process, cancel terminates, non-zero rc reported, empty argv rejected | PASS |
 | UI: offscreen smoke | `pytest tests/test_ui_smoke.py` | all 9 pages construct + navigate; honest env report; case→validation flow | PASS |
+| UI: wizard end-to-end (offscreen) | manual run, see below | case created via the wizard UI; navigation switches to Mesh page; Models page loads 15 BC rows for the cavity template; BC Apply rewrites only changed fields + `.bak`; numerics Apply regenerates the 5 model files with timestamped backups | PASS |
+| UI: mesh/checkMesh handlers | manual run (synthetic checkMesh output) | OK verdict tiles (cells/non-orthogonality/skew), FAILED verdict on 75° non-orthogonality, `ctx.mesh_quality` propagated; blockMeshDict preview loads; snappyHexMeshDict refused without ack, written correctly with it | PASS |
+| UI: run pre-flight refusal | manual run | Start with no mesh → danger banner, **no process spawned**; override checkbox required | PASS |
+| Monitor log ingestion | manual run (synthetic `logs/*.log`) | parsed 2 timesteps, Courant 0.9, final residuals shown, plot panel updated | PASS |
+
+Manual offscreen flows were executed with `LD_LIBRARY_PATH=<stub-dir> QT_QPA_PLATFORM=offscreen python -` heredocs; the two "manual run" rows above are not part of the automated suite and may drift — promote them into `tests/test_ui_smoke.py` when convenient.
 | Integration: real v14 | `pytest tests/test_integration_openfoam.py` | detection OK; generated cavity meshes, solves, logs parse | **SKIPPED here** (v14 not installable on this Debian sandbox); runs in CI `integration-v14` job on Ubuntu 24.04 |
 | Lint | `ruff check src tests` | pycodestyle/pyflakes/isort/bugbear subset | PASS, 0 findings |
 | Packaging | `pip install -e .` + `python -m openfoam_gui --self-check` | editable install, console script, headless check | PASS |

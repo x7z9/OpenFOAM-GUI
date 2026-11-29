@@ -230,7 +230,7 @@ class MeshPage(QScrollArea):
         elif job_id == self._checkmesh_job:
             self._checkmesh_job = None
             self.checkmesh_btn.setEnabled(True)
-            output = getattr(result, "stdout", "") or ""
+            output = (getattr(result, "stdout", "") or "") + "\n" + (getattr(result, "stderr", "") or "")
             quality = parse_checkmesh(output)
             self.ctx.mesh_quality = quality
             self.ctx.signals.mesh_quality_changed.emit(quality)
