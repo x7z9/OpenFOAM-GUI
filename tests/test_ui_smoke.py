@@ -46,6 +46,10 @@ def test_navigate_to_every_page(window, page):
 
 def test_environment_page_reports_not_installed_honestly(window):
     """On a machine without v14, the page must NOT claim readiness."""
+    import shutil
+
+    if shutil.which("bash") is None:
+        pytest.skip("no bash on this host — detection probes a POSIX shell")
     from openfoam_gui.core.openfoam import TargetEnvironment, detect
 
     report = detect(TargetEnvironment("linux"), timeout_s=30.0)

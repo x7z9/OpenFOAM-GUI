@@ -35,9 +35,12 @@ requires_v14 = pytest.mark.skipif(not _v14_available(), reason=WHY_SKIP)
 @requires_v14
 def test_detection_reports_v14():
     report = detect(TargetEnvironment("linux"), timeout_s=60.0)
-    assert report.version == "14"
+    assert report.version == "14", report.issues
     assert report.v14_ok
-    assert not report.missing_tools
+    assert not report.missing_tools, (
+        f"missing essential tools: {report.missing_tools}\n"
+        f"probe output tail: {report.probes[0].output_tail if report.probes else 'n/a'}"
+    )
 
 
 @requires_v14

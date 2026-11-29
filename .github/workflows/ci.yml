@@ -37,7 +37,19 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           MPLBACKEND: Agg
-        run: pytest tests/ -v
+        shell: bash
+        run: |
+          set +e
+          pytest tests/ -v > "$RUNNER_TEMP/unit.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/unit.log"
+          if [ "$rc" -ne 0 ]; then
+            grep -aE '^(FAILED|ERROR) |error|Error' "$RUNNER_TEMP/unit.log" | head -25 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            echo "::error::UNITLOG_B64=$(tail -c 5000 "$RUNNER_TEMP/unit.log" | base64 -w0)"
+            exit "$rc"
+          fi
       - name: CLI self-check
         run: python -m openfoam_gui --self-check
 
@@ -53,7 +65,19 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           MPLBACKEND: Agg
-        run: pytest tests/ -v
+        shell: bash
+        run: |
+          set +e
+          pytest tests/ -v > "$RUNNER_TEMP/unit.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/unit.log"
+          if [ "$rc" -ne 0 ]; then
+            grep -aE '^(FAILED|ERROR) |error|Error' "$RUNNER_TEMP/unit.log" | head -25 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            echo "::error::UNITLOG_B64=$(tail -c 5000 "$RUNNER_TEMP/unit.log" | base64 -w0)"
+            exit "$rc"
+          fi
 
   integration-v14:
     # Installs the real OpenFOAM Foundation v14 packages from openfoam.org and
@@ -90,8 +114,33 @@ jobs:
           echo "WM_PROJECT_VERSION=$WM_PROJECT_VERSION"
           test "$WM_PROJECT_VERSION" = "14"
           foamVersion
+      - name: Probe the v14 runtime exactly as the GUI does
+        shell: bash
+        run: |
+          set +e
+          . /opt/openfoam14/etc/bashrc
+          missing=0
+          for t in blockMesh checkMesh foamRun decomposePar reconstructPar mpirun; do
+            p=$(command -v "$t" 2>/dev/null)
+            echo "$t=${p:-MISSING}"
+            if [ -z "$p" ]; then echo "::error::missing tool: $t"; missing=1; fi
+          done
+          echo "WM_PROJECT_DIR=${WM_PROJECT_DIR:-unset}"
+          exit 0
       - run: pip install -e ".[dev]"
       - name: Integration tests against the real v14 toolchain
         env:
           QT_QPA_PLATFORM: offscreen
-        run: pytest tests/test_integration_openfoam.py -v
+        shell: bash
+        run: |
+          set +e
+          pytest tests/test_integration_openfoam.py -v --tb=long > "$RUNNER_TEMP/integration.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/integration.log"
+          if [ "$rc" -ne 0 ]; then
+            grep -aE '^(FAILED|ERROR) |^E |Error|error|FOAM' "$RUNNER_TEMP/integration.log" | head -30 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            echo "::error::INTEGRATIONLOG_B64=$(tail -c 6000 "$RUNNER_TEMP/integration.log" | base64 -w0)"
+            exit "$rc"
+          fi

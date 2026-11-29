@@ -39,8 +39,11 @@ def test_generate_writes_complete_case(tmp_path):
     }
     assert expected <= {str(p.relative_to(root)) for p in generated.files}
     assert (root / "system" / "functions").is_file()
-    # Executable bits on runner scripts
-    assert (root / "Allrun").stat().st_mode & 0o100
+    # Executable bits on runner scripts (POSIX only)
+    import os
+
+    if os.name == "posix":
+        assert (root / "Allrun").stat().st_mode & 0o100
 
 
 def test_generate_refuses_to_clobber(tmp_path):

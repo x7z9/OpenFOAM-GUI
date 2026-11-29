@@ -1,16 +1,23 @@
-"""Runner: timeout enforcement and cooperative cancellation (real processes)."""
+"""Runner: timeout enforcement and cooperative cancellation (real processes).
+
+Uses ``sys.executable`` for child processes so the tests are portable across
+Linux, macOS and Windows (no bash dependency).
+"""
 
 from __future__ import annotations
 
+import sys
 import time
 
 import pytest
 
 from openfoam_gui.core.runner import JobOptions, ProcessJob, run_quiet
 
+PY = sys.executable
+
 
 def test_quiet_success():
-    result = run_quiet(["bash", "-c", "echo hello"], timeout_s=10.0)
+    result = run_quiet([PY, "-c", "print('hello')"], timeout_s=10.0)
     assert result.returncode == 0
     assert "hello" in result.stdout
     assert not result.timed_out
@@ -18,14 +25,14 @@ def test_quiet_success():
 
 
 def test_quiet_nonzero_exit_is_not_success():
-    result = run_quiet(["bash", "-c", "exit 3"], timeout_s=10.0)
+    result = run_quiet([PY, "-c", "import sys; sys.exit(3)"], timeout_s=10.0)
     assert result.returncode == 3
     assert not result.succeeded
 
 
 def test_timeout_kills_long_process():
     started = time.monotonic()
-    result = run_quiet(["bash", "-c", "sleep 30"], timeout_s=0.5)
+    result = run_quiet([PY, "-c", "import time; time.sleep(30)"], timeout_s=0.5)
     elapsed = time.monotonic() - started
     assert result.timed_out
     assert not result.succeeded
@@ -33,13 +40,13 @@ def test_timeout_kills_long_process():
 
 
 def test_stderr_is_captured():
-    result = run_quiet(["bash", "-c", "echo oops >&2"], timeout_s=10.0)
+    result = run_quiet([PY, "-c", "import sys; print('oops', file=sys.stderr)"], timeout_s=10.0)
     assert "oops" in result.stderr
 
 
 def test_cancel_terminates_process():
     lines: list[str] = []
-    job = ProcessJob(["bash", "-c", "echo ready; sleep 30"],
+    job = ProcessJob([PY, "-c", "import time; print('ready', flush=True); time.sleep(30)"],
                      JobOptions(timeout_s=30.0),
                      on_line=lambda line, stream: lines.append(line))
     job.start()

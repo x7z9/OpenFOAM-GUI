@@ -165,6 +165,11 @@ snGradSchemes
 {{
     default         corrected;
 }}
+
+wallDist
+{{
+    method          meshWave;
+}}
 """
     return foam_file("dictionary", "system", "fvSchemes", body)
 
