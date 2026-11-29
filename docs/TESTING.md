@@ -61,6 +61,20 @@ Known flaky detail worth recording: invoking `msiexec` from Git Bash under
 itself was fine). The install/uninstall verification now runs under `pwsh` with
 timestamped progress and hard timeouts; it passes.
 
+## Release artifacts (v1.0.1)
+
+v1.0.1 re-releases v1.0.0 content with packaging/CI fixes and security gating:
+the release build tree is scanned by Microsoft Defender (`MpCmdRun`, Windows
+artifacts) and ClamAV with fresh signatures (Linux artifacts), failing the
+release on any detection; and the pipeline can Authenticode-sign all Windows
+binaries via `packaging/sign-pe.ps1` when the `WINDOWS_CERT_PFX_BASE64` /
+`WINDOWS_CERT_PASSWORD` secrets are set (no certificate is installed for this
+repo yet, so v1.0.1 binaries remain UNSIGNED — see `packaging/SIGNING.md` for
+how to enable signing, including the free SignPath Foundation route for this
+open-source project). The unit/integration verification matrix is unchanged
+from v1.0.0. See the v1.0.1 release notes for asset-level specifics; the
+table above applies unchanged with filenames bumped to 1.0.1.
+
 `--smoke-ui` boots the real `MainWindow` offscreen and visits every page, so
 Qt plugin bundling is genuinely exercised. It does not prove interactive UX or
 solver behavior (solver: `integration-v14`, cavity archetype only). Windows
