@@ -81,10 +81,23 @@ jobs:
             exit 0
           }
           Write-Host "=== $mp -Scan -ScanType 3 -File dist -DisableRemediation"
-          & $mp -Scan -ScanType 3 -File dist -DisableRemediation
+          & $mp -Scan -ScanType 3 -File dist -DisableRemediation | Out-File scan-output.txt
           $rc = $LASTEXITCODE
           Write-Host "MpCmdRun exit code: $rc (0 = no threats, 2 = threat found)"
-          if ($rc -eq 2) { Write-Host '::error::Microsoft Defender reported threats in dist/'; exit 1 }
+          if (Test-Path scan-output.txt) { Get-Content scan-output.txt | Write-Host }
+          $detections = @(Get-MpThreatDetection -ErrorAction SilentlyContinue |
+                          Sort-Object InitialDetectionTime -Descending | Select-Object -First 5)
+          $threats = @(Get-MpThreat -ErrorAction SilentlyContinue)
+          foreach ($d in $detections) {
+            $t = $threats | Where-Object { $_.ThreatID -eq $d.ThreatID } | Select-Object -First 1
+            $name = if ($t) { $t.ThreatName } else { "ThreatID-$($d.ThreatID)" }
+            $res = ($d.Resources -join ';')
+            Write-Host "::warning::Defender detection: $name resources=$res"
+          }
+          if ($detections.Count -eq 0) {
+            foreach ($t in ($threats | Select-Object -First 5)) { Write-Host "::warning::Defender active threat: $($t.ThreatName)" }
+          }
+          if ($rc -eq 2) { Write-Host '::error::Microsoft Defender reported threats in dist/ (details in warnings above)'; exit 1 }
           exit 0
       - name: Sign single-file exe (Authenticode, if cert configured)
         shell: pwsh
@@ -241,12 +254,14 @@ jobs:
           sudo apt-get update > /tmp/clam-apt.log 2>&1
           sudo apt-get install -y clamav clamav-freshclam >> /tmp/clam-apt.log 2>&1
           if [ $? -ne 0 ]; then
-            echo "::warning::clamav install failed - artifact malware scan SKIPPED"
+            echo "::warning::clamav install failed - artifact malware scan SKIPPED. apt said: $(tail -c 700 /tmp/clam-apt.log | tr '\n' '|')"
             exit 0
           fi
-          sudo freshclam > /tmp/freshclam.log 2>&1
+          sudo systemctl stop clamav-freshclam.service 2>/dev/null || true
+          sudo pkill -f freshclam 2>/dev/null || true
+          sudo freshclam --no-warnings > /tmp/freshclam.log 2>&1
           if ! ls /var/lib/clamav/*.cvd /var/lib/clamav/*.cld > /dev/null 2>&1; then
-            echo "::warning::no ClamAV signature database present - artifact malware scan SKIPPED"
+            echo "::warning::no ClamAV signature database present - artifact malware scan SKIPPED. freshclam said: $(tail -c 700 /tmp/freshclam.log | tr '\n' '|')"
             exit 0
           fi
           echo "=== clamscan -ri --scan-archive=yes dist"
