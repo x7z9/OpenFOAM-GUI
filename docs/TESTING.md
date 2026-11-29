@@ -61,6 +61,33 @@ Known flaky detail worth recording: invoking `msiexec` from Git Bash under
 itself was fine). The install/uninstall verification now runs under `pwsh` with
 timestamped progress and hard timeouts; it passes.
 
+## Release artifacts (v1.0.1)
+
+Release run for tag `v1.0.1`:
+[46272214496](https://github.com/x7z9/OpenFOAM-GUI/actions/runs/46272214496)
+— build-windows ✅, build-linux ✅, release ✅; published at
+<https://github.com/x7z9/OpenFOAM-GUI/releases/tag/v1.0.1>.
+
+v1.0.1 adds security gating and a signing-ready pipeline over v1.0.0:
+
+- **Microsoft Defender** (`MpCmdRun`, custom scan, exit 0 = clean) scanned the
+  bundle exe, the single-file exe, the zip, the full `dist/` tree and the
+  packaging assets — **all clean**. (Lesson recorded: `MpCmdRun` silently
+  fails on a *relative* `-File` path with a misleading exit code 2; the scan
+  must use an absolute path. That was the root cause of two false "threat
+  found" failures, not malware.)
+- **ClamAV** with freshly downloaded signatures found **no known malware** in
+  the Linux build tree (bundle, `.deb`, tarball).
+- MSI install/smoke/uninstall (pwsh, hard timeouts) passed on windows-latest;
+  `dpkg -i` + installed-app smoke passed on ubuntu-24.04.
+- Artifacts are Authenticode-**unsigned**: `packaging/sign-pe.ps1` signs the
+  two exes and the MSI (SHA-256 + RFC-3161 timestamp, `signtool verify`) once
+  the `WINDOWS_CERT_PFX_BASE64` / `WINDOWS_CERT_PASSWORD` repo secrets exist
+  (see `packaging/SIGNING.md`, incl. the free SignPath Foundation route for
+  this OSS project). Without a certificate this is a loud no-op and the
+  SmartScreen "Windows protected your PC" prompt will keep appearing — there
+  is no legitimate way to suppress it otherwise.
+
 `--smoke-ui` boots the real `MainWindow` offscreen and visits every page, so
 Qt plugin bundling is genuinely exercised. It does not prove interactive UX or
 solver behavior (solver: `integration-v14`, cavity archetype only). Windows

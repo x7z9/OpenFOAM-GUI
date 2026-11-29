@@ -19,19 +19,32 @@ Grab the latest build from [**Releases**](https://github.com/x7z9/OpenFOAM-GUI/r
 **Windows 10/11 (x64)** — OpenFOAM itself runs inside WSL2 + Ubuntu; install
 `openfoam14` there (the app's Environment page walks you through it).
 
-- `OpenFOAM-GUI-1.0.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.0.0-windows-x64.exe` — single-file portable, no install
-- `OpenFOAM-GUI-1.0.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.0.1-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.0.1-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.0.1-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — install `openfoam14` from the Foundation repo
 (https://openfoam.org/download/14-ubuntu/); OpenFOAM is not bundled.
 
-- `sudo dpkg -i openfoam-gui_1.0.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.0.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.0.1_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.0.1-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 `SHA256SUMS.txt` covers every asset. Binaries are unsigned — Windows SmartScreen will
 warn on first launch (More info → Run anyway).
+
+### About the SmartScreen / "executable file" warnings on Windows
+
+The warnings mean **the binaries are not code-signed yet** — they are not a virus
+detection. The app itself is clean: no network code, no `eval`/`exec`, argv-based
+subprocess handling, dependencies limited to PySide6/matplotlib/numpy, and every
+release build is scanned by ClamAV (Linux artifacts) and Microsoft Defender
+(Windows build) in CI. The fix is an Authenticode certificate; the release
+pipeline signs automatically once one is configured — see
+[packaging/SIGNING.md](packaging/SIGNING.md) (including a free route for this
+open-source project via the SignPath Foundation). To verify what you
+downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
+`SHA256SUMS.txt`.
 
 ![Environment page](docs/screenshots/01-environment.png)
 

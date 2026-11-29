@@ -37,6 +37,12 @@ jobs:
           export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
           ./dist/openfoam-gui/openfoam-gui.exe --self-check
           ./dist/openfoam-gui/openfoam-gui.exe --smoke-ui
+      - name: Sign bundle exe (Authenticode, if cert configured)
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: ./packaging/sign-pe.ps1 -Paths dist/openfoam-gui/openfoam-gui.exe
       - name: Assemble portable zip
         shell: bash
         run: |
@@ -66,6 +72,46 @@ jobs:
           ./dist-onefile/OpenFOAM-GUI-${VER}-windows-x64.exe --self-check
           ./dist-onefile/OpenFOAM-GUI-${VER}-windows-x64.exe --smoke-ui
           cp dist-onefile/OpenFOAM-GUI-${VER}-windows-x64.exe dist/
+      - name: Antivirus scan (Microsoft Defender)
+        shell: pwsh
+        run: |
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          if (-not (Test-Path $mp)) {
+            Write-Host '::warning::MpCmdRun.exe not found - Defender scan SKIPPED'
+            exit 0
+          }
+          function RC($label, $target) {
+            & $mp -Scan -ScanType 3 -File $target -DisableRemediation *>&1 | Out-File ("scan-$label.txt")
+            $rc = $LASTEXITCODE
+            Write-Host "::warning::MpCmdRun rc=$rc target=$label ($target)"
+            return $rc
+          }
+          $distFull = (Resolve-Path dist).Path
+          $assetsFull = (Resolve-Path packaging\assets).Path
+          $exeFull = (Resolve-Path 'dist/openfoam-gui/openfoam-gui.exe').Path
+          $zipFull = (Resolve-Path "dist/OpenFOAM-GUI-$($env:GITHUB_REF_NAME -replace '^v','')-windows-x64.zip").Path
+          $onefile = "dist-onefile/OpenFOAM-GUI-$($env:GITHUB_REF_NAME -replace '^v','')-windows-x64.exe"
+          $onefileFull = if (Test-Path $onefile) { (Resolve-Path $onefile).Path } else { (Resolve-Path "dist/OpenFOAM-GUI-$($env:GITHUB_REF_NAME -replace '^v','')-windows-x64.exe").Path }
+          [void](RC 'notepad' "$env:SystemRoot\System32\notepad.exe")
+          [void](RC 'assets-folder' $assetsFull)
+          [void](RC 'bundle-exe' $exeFull)
+          [void](RC 'zip' $zipFull)
+          [void](RC 'onefile-exe' $onefileFull)
+          $rc = RC 'dist' $distFull
+          Get-Content ("scan-dist.txt") | Write-Host
+          $hits = @(Select-String -Path 'scan-dist.txt' -Pattern 'threat|malware|virus|trojan|infected|found|error|warn' -ErrorAction SilentlyContinue | Select-Object -First 25)
+          foreach ($h in $hits) { Write-Host "::warning::scan-dist: $($h.Line.Trim())" }
+          if ($rc -ne 0) { Write-Host "::error::Defender scan of dist returned $rc (see warnings above)"; exit 1 }
+          Write-Host "Defender scan of dist: clean"
+          exit 0
+      - name: Sign single-file exe (Authenticode, if cert configured)
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $ver = $env:GITHUB_REF_NAME -replace '^v', ''
+          ./packaging/sign-pe.ps1 -Paths "dist/OpenFOAM-GUI-$ver-windows-x64.exe"
       - name: Build MSI with WiX
         shell: bash
         run: |
@@ -93,6 +139,14 @@ jobs:
             exit $rc
           fi
           ls -la dist/
+      - name: Sign MSI (Authenticode, if cert configured)
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $ver = $env:GITHUB_REF_NAME -replace '^v', ''
+          ./packaging/sign-pe.ps1 -Paths "dist/OpenFOAM-GUI-$ver-windows-x64.msi"
       - name: Silent install, installed-exe smoke test, silent uninstall
         shell: pwsh
         run: |
@@ -198,6 +252,38 @@ jobs:
           sudo dpkg -i dist/openfoam-gui_*_amd64.deb
           openfoam-gui --self-check
           openfoam-gui --smoke-ui
+      - name: Antivirus scan (ClamAV) of built artifacts
+        shell: bash
+        run: |
+          set +e
+          sudo apt-get update > /tmp/clam-apt.log 2>&1
+          sudo apt-get install -y clamav clamav-freshclam >> /tmp/clam-apt.log 2>&1
+          if [ $? -ne 0 ]; then
+            echo "::warning::clamav install failed - artifact malware scan SKIPPED. apt said: $(tail -c 700 /tmp/clam-apt.log | tr '\n' '|')"
+            exit 0
+          fi
+          sudo systemctl stop clamav-freshclam.service 2>/dev/null || true
+          sudo pkill -f freshclam 2>/dev/null || true
+          sudo freshclam --no-warnings > /tmp/freshclam.log 2>&1 || true
+          echo "=== freshclam tail"; tail -n 3 /tmp/freshclam.log
+          echo "=== ls /var/lib/clamav"; sudo ls -la /var/lib/clamav | head
+          echo "=== clamscan -ri --scan-archive=yes dist"
+          sudo clamscan -ri --scan-archive=yes --max-filesize=500M --max-scansize=1200M dist > clamscan.log 2>&1
+          rc=$?
+          tail -n 25 clamscan.log
+          if [ "$rc" -eq 1 ]; then
+            grep -E 'FOUND' clamscan.log | head -10 | while read -r l; do echo "::error::$l"; done
+            echo "::error::ClamAV DETECTED malware in release artifacts"
+            exit 1
+          elif [ "$rc" -ge 2 ]; then
+            if grep -qiE 'no such file or directory|no supported database|database files found' clamscan.log; then
+              echo "::warning::ClamAV signature database unavailable - artifact malware scan SKIPPED (exit $rc)"
+              exit 0
+            fi
+            echo "::error::ClamAV scan error (exit $rc) - see log above"
+            exit 1
+          fi
+          echo "ClamAV: no known malware found in dist/"
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:

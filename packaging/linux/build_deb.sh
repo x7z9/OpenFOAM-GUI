@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build dist/openfoam-gui_<version>_amd64.deb from the PyInstaller one-dir bundle.
-# Usage: packaging/linux/build_deb.sh 1.0.0 [dist/openfoam-gui]
+# Usage: packaging/linux/build_deb.sh 1.0.1 [dist/openfoam-gui]
 set -euo pipefail
 
 VERSION="${1:?usage: build_deb.sh <version> [bundle-dir]}"

@@ -3,7 +3,11 @@
 Real, CI-built artifacts for [GitHub Releases](https://github.com/x7z9/OpenFOAM-GUI/releases).
 Everything in this directory is executed — not merely documented — by
 `.github/workflows/release.yml` on every `v*` tag, on real runners, and the
-frozen binaries are exercised before anything is published.
+frozen binaries are exercised before anything is published. Release artifacts
+are also antivirus-gated in CI (ClamAV for the Linux dist tree; Microsoft
+Defender `MpCmdRun` for the Windows build tree) and are Authenticode-signed
+when the signing secrets from `packaging/SIGNING.md` are configured (otherwise
+shipped unsigned, with a loud warning in the log — see SIGNING.md).
 
 | Artifact | Built by | Verified by (CI, on the tagged commit) |
 |---|---|---|
@@ -38,6 +42,11 @@ What the two smoke commands prove and what they do not:
 - `assets/` — application icon (PNG/ICO, drawn in-repo; MIT).
 - `make_wxs.py` — generates `packaging/windows/Product.wxs` for WiX (one
   component per file, per-user install into `%LocalAppData%\Programs\OpenFOAM GUI`).
+- `sign-pe.ps1` — Authenticode-signs the Windows binaries (SHA-256 + RFC-3161
+  timestamp) when the `WINDOWS_CERT_PFX_BASE64` / `WINDOWS_CERT_PASSWORD`
+  repository secrets are set; otherwise a loud no-op. See `packaging/SIGNING.md`.
+- `SIGNING.md` — why SmartScreen warns, what this repo does about it, and the
+  three real routes to a trusted signature (incl. free signing for this OSS project).
 - `linux/build_deb.sh` — builds the `.deb` from the bundle.
 - `linux/install.sh` — user-level installer for the tarball (`~/.local`, no root).
 - `RELEASE_NOTES.md` — release notes used for the GitHub Release.
