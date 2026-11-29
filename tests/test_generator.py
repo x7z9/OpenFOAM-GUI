@@ -37,7 +37,7 @@ def test_generate_writes_complete_case(tmp_path):
         "0/U", "0/p", "0/k", "0/omega", "0/nut",
         "Allrun", "Allclean", METADATA_FILE,
     }
-    assert expected <= {str(p.relative_to(root)) for p in generated.files}
+    assert expected <= {p.relative_to(root).as_posix() for p in generated.files}
     assert (root / "system" / "functions").is_file()
     # Executable bits on runner scripts (POSIX only)
     import os
