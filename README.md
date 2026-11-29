@@ -123,10 +123,12 @@ for coverage and how CI exercises the real v14 toolchain, and
 
 ## Status & limitations (read this)
 
-- The GUI is developed and unit/offscreen-tested on Linux. **End-to-end
-  execution against a real v14 installation runs in CI** (`integration-v14`
-  job installs `openfoam14` from the Foundation repository); it has not been
-  executed on a Windows machine from this development environment.
+- The GUI is developed and unit/offscreen-tested on Linux. **The `integration-v14`
+  CI job installs `openfoam14` from the Foundation repository and runs the steady
+  cavity archetype end-to-end** (blockMesh → checkMesh → foamRun, then parses the
+  real solver log — all assertions pass on this branch). End-to-end execution has
+  not been exercised on a Windows machine, and only the cavity archetype has been
+  solver-run; other archetypes are template/parser-verified, not solver-verified.
 - `snappyHexMesh` case authoring is written but the dictionary is **never
   auto-run**; validate STLs independently.
 - Solver-log and `forceCoeffs`/`forces` parsing is fixture-tested against the

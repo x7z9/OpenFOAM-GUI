@@ -20,10 +20,10 @@ check was not run, that is stated explicitly rather than implied.
 | Monitor log ingestion | manual run (synthetic `logs/*.log`) | parsed 2 timesteps, Courant 0.9, final residuals shown, plot panel updated | PASS |
 
 Manual offscreen flows were executed with `LD_LIBRARY_PATH=<stub-dir> QT_QPA_PLATFORM=offscreen python -` heredocs; the two "manual run" rows above are not part of the automated suite and may drift — promote them into `tests/test_ui_smoke.py` when convenient.
-| Integration: real v14 | `pytest tests/test_integration_openfoam.py` | detection OK; generated cavity meshes, solves, logs parse | **SKIPPED here** (v14 not installable on this Debian sandbox); runs in CI `integration-v14` job on Ubuntu 24.04 |
+| Integration: real v14 | `pytest tests/test_integration_openfoam.py` | detection OK; generated cavity meshes, solves, logs parse | **SKIPPED locally** (v14 not installable on this Debian sandbox); **PASSES in CI** (`integration-v14`, Ubuntu 24.04, real `openfoam14`; run 46246564387 on `adb9025`) |
 | Lint | `ruff check src tests` | pycodestyle/pyflakes/isort/bugbear subset | PASS, 0 findings |
 | Packaging | `pip install -e .` + `python -m openfoam_gui --self-check` | editable install, console script, headless check | PASS |
-| CI | `.github/workflows/ci.yml` | lint; unit matrix py3.10–3.12 on Ubuntu (offscreen); windows-unit on windows-latest (offscreen); integration-v14 on Ubuntu 24.04 with real `openfoam14` | **authored, not executed** (no merge to a CI-enabled branch in this environment) |
+| CI | `.github/workflows/ci.yml` | lint; unit matrix py3.10–3.12 on Ubuntu (offscreen); windows-unit on windows-latest (offscreen); integration-v14 on Ubuntu 24.04 with real `openfoam14` | **GREEN on this branch** — all 6 jobs pass (PR run 46246564387 on `adb9025`). Note: the Foundation apt CDN (`dl.openfoam.org`) is occasionally flaky — the job uses bounded retries; it once failed at the apt step with exit 100 and passed on re-run |
 
 Latest local run: `77 passed, 2 skipped` (the 2 skips are the v14 integration
 tests, with the explicit reason printed by pytest). Headless check output:
@@ -48,10 +48,12 @@ OpenFOAM GUI 1.0.0 — self check
 
 ## What is deliberately not claimed
 
-- No solver run has been observed on the development machine; solver behaviour
-  (`foamRun` flags, `decomposeParDict` `scotch` method, function-object
-  output paths) is grounded in the v14 tutorial sources and the CI job, not in
-  local execution.
+- Solver behaviour observed by CI is limited to one generated steady cavity
+  case (blockMesh → checkMesh → foamRun, solver log parsed: assertions on
+  detection, tool presence, return codes and non-empty timestep parsing all
+  pass). `foamRun` flags, `decomposeParDict` `scotch` method and
+  function-object output paths are grounded in the v14 tutorial sources and
+  this single CI execution — other archetypes have not been solver-run.
 - Windows/WSL2 behaviour (path translation `C:\…` → `/mnt/c/…`, `wsl.exe`
   dispatch) is unit-tested for the argv construction only; no Windows machine
   was available to this task.
