@@ -34,3 +34,9 @@ Thumbs.db
 
 # Snapshot-excluded generated content
 node_modules/
+
+# Release artifacts
+*.msi
+*.deb
+*.tar.gz
+packaging/windows/Product.wxs
