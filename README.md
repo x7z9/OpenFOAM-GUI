@@ -12,6 +12,27 @@ OpenFOAM inside the Foundation's supported **WSL2 + Ubuntu** route.
 > as a fallback. Every claim the GUI makes about your installation, mesh,
 > residuals and coefficients is computed from real files and processes.
 
+## Download & install
+
+Grab the latest build from [**Releases**](https://github.com/x7z9/OpenFOAM-GUI/releases/latest):
+
+**Windows 10/11 (x64)** — OpenFOAM itself runs inside WSL2 + Ubuntu; install
+`openfoam14` there (the app's Environment page walks you through it).
+
+- `OpenFOAM-GUI-1.0.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.0.0-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.0.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+
+**Linux (x64, Ubuntu 24.04 recommended)** — install `openfoam14` from the Foundation repo
+(https://openfoam.org/download/14-ubuntu/); OpenFOAM is not bundled.
+
+- `sudo dpkg -i openfoam-gui_1.0.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.0.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+  or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
+
+`SHA256SUMS.txt` covers every asset. Binaries are unsigned — Windows SmartScreen will
+warn on first launch (More info → Run anyway).
+
 ![Environment page](docs/screenshots/01-environment.png)
 
 ## Features

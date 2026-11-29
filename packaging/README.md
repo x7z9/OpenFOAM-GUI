@@ -1,39 +1,54 @@
 # Packaging
 
-This directory holds **starting points** for distribution. Status:
+Real, CI-built artifacts for [GitHub Releases](https://github.com/x7z9/OpenFOAM-GUI/releases).
+Everything in this directory is executed — not merely documented — by
+`.github/workflows/release.yml` on every `v*` tag, on real runners, and the
+frozen binaries are exercised before anything is published.
 
-| Artifact | Status |
-|---|---|
-| `openfoam-gui.desktop` | Standard freedesktop entry; expects `openfoam-gui` on PATH (`pip install -e .` or a future wheel). |
-| PyInstaller flow (below) | **Untested in this environment** — no PyInstaller run has been executed on this branch. Treat as a documented recipe, not a verified artifact. |
+| Artifact | Built by | Verified by (CI, on the tagged commit) |
+|---|---|---|
+| `OpenFOAM-GUI-<v>-windows-x64.msi` | WiX v5 (`dotnet tool wix`) from the PyInstaller bundle; `packaging/make_wxs.py` generates the `.wxs` | Silent install (`msiexec /qn`) on windows-latest → installed `openfoam-gui.exe` runs `--self-check` + `--smoke-ui` (offscreen) → silent uninstall |
+| `OpenFOAM-GUI-<v>-windows-x64.exe` | PyInstaller `--onefile --windowed` | Same two checks on the exe itself |
+| `OpenFOAM-GUI-<v>-windows-x64.zip` | `mkzip` of the one-dir bundle | One-dir bundle passes the same two checks |
+| `openfoam-gui_<v>_amd64.deb` | `packaging/linux/build_deb.sh` (dpkg-deb) | `sudo dpkg -i` on Ubuntu 24.04 → `openfoam-gui` on PATH runs `--self-check` + `--smoke-ui` |
+| `openfoam-gui-<v>-linux-x64.tar.gz` | tar of the bundle + `install.sh` | One-dir bundle passes the same two checks; `install.sh` does a user-level (`~/.local`) install |
+| `SHA256SUMS.txt` | sha256 of all assets | — |
 
-## PyInstaller (Linux)
+What the two smoke commands prove and what they do not:
 
-```bash
-pip install pyinstaller
-pyinstaller --noconfirm --windowed --name openfoam-gui \
-  --collect-all PySide6 --collect-all matplotlib \
-  -p src src/openfoam_gui/__main__.py
-```
+- `--self-check` — imports, detection probe (reports honestly when v14 is
+  absent — expected on a clean runner), template case generation + validation.
+  Exit 0 = the bundle is fundamentally sound on that OS.
+- `--smoke-ui` — boots the real `MainWindow`, walks all 9 pages
+  (environment → settings), prints `SMOKE_UI OK`, exits 0. Offscreen, but the
+  real Qt plugins from the bundle are loaded — this is what catches "Qt plugin
+  missing from the installer" class of bugs.
+- Neither command proves solver behavior; that is the `integration-v14` CI job
+  (real `openfoam14`, cavity archetype end-to-end). Neither command exercises
+  the interactive GUI with a human; no robot can claim "looks right".
+- On Windows the frozen apps print no console output (`--windowed`); the CI
+  asserts exit codes. On Linux they print normally.
 
-Notes and honest caveats:
+## Layout
 
-- PyInstaller does not bundle system GL libraries; the target machine needs
-  `libgl1`, `libegl1`, `libxkbcommon0`, `libdbus-1-3` (same as running from
-  source).
-- PySide6 + matplotlib collection is heavy; expect a large one-folder build.
-- The frozen binary still needs OpenFOAM Foundation v14 on the target
-  machine — the GUI never bundles OpenFOAM itself.
-- One-dir builds are more reliable than one-file for Qt applications.
+- `app_entry.py` — PyInstaller entry (`openfoam_gui.app:main`).
+- `openfoam-gui.spec` — one-dir spec (Linux + Windows). Build from repo root:
+  `pyinstaller packaging/openfoam-gui.spec --noconfirm`.
+- `openfoam-gui.desktop` — freedesktop entry (installed by the `.deb` and `install.sh`).
+- `assets/` — application icon (PNG/ICO, drawn in-repo; MIT).
+- `make_wxs.py` — generates `packaging/windows/Product.wxs` for WiX (one
+  component per file, per-user install into `%LocalAppData%\Programs\OpenFOAM GUI`).
+- `linux/build_deb.sh` — builds the `.deb` from the bundle.
+- `linux/install.sh` — user-level installer for the tarball (`~/.local`, no root).
+- `RELEASE_NOTES.md` — release notes used for the GitHub Release.
 
-## AppImage / distro packages
+## Honest caveats
 
-Not provided. Distro packaging (deb/rpm) belongs downstream of a tagged
-release and is intentionally not committed here.
-
-## Windows
-
-The supported Windows route is WSL2 + Ubuntu (see README). Running the GUI
-itself on Windows (native, via python.exe) is expected to work with
-`pip install .` — the v14 runtime still lives inside WSL2. No Windows
-installer is shipped; untested on real hardware.
+- Binaries are unsigned; SmartScreen will warn on first run.
+- The MSI is per-user (no admin needed). Upgrades are handled by a fixed
+  `UpgradeCode` + `MajorUpgrade`; uninstall removes the install directory and
+  the Start Menu shortcut (verified in CI via `msiexec /x <msi> /qn`).
+- OpenFOAM is **not** bundled (license-compatible but distributional-size and
+  Foundation packaging belong to the user's own install); requirements and
+  WSL2 guidance live in the README and in-app.
+- A Windows interactive run by a human has never been performed for this release.

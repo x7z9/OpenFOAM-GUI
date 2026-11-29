@@ -38,6 +38,24 @@ OpenFOAM GUI 1.0.0 — self check
   template case   : generated (16 files), validation: PASS — case is consistent
 ```
 
+## Release artifacts (v1.0.0)
+
+`.github/workflows/release.yml` builds every artifact on the tagged commit and
+exercises it before the release is published. What each artifact proves:
+
+| Artifact | OS (runner) | Verified by | Result |
+|---|---|---|---|
+| `OpenFOAM-GUI-1.0.0-windows-x64.msi` | windows-latest | `msiexec /qn` install → installed exe `--self-check` + `--smoke-ui` → `msiexec /x /qn` uninstall | see release run |
+| `OpenFOAM-GUI-1.0.0-windows-x64.exe` | windows-latest | `--self-check` + `--smoke-ui` offscreen on the exe | see release run |
+| `OpenFOAM-GUI-1.0.0-windows-x64.zip` | windows-latest | bundle `--self-check` + `--smoke-ui` | see release run |
+| `openfoam-gui_1.0.0_amd64.deb` | ubuntu-24.04 | `sudo dpkg -i` → `openfoam-gui` on PATH `--self-check` + `--smoke-ui` | see release run |
+| `openfoam-gui-1.0.0-linux-x64.tar.gz` | ubuntu-24.04 | bundle `--self-check` + `--smoke-ui`; `install.sh` for user-level install | see release run |
+
+`--smoke-ui` boots the real `MainWindow` offscreen and visits every page, so
+Qt plugin bundling is genuinely exercised. It does not prove interactive UX or
+solver behavior (solver: `integration-v14`, cavity archetype only). Windows
+binaries print nothing (`--windowed`); CI asserts exit codes there.
+
 ## What the integration job does (source of truth for solver behaviour)
 
 1. Adds `dl.openfoam.org` apt repository (official 14-ubuntu steps),

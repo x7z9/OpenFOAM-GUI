@@ -20,6 +20,9 @@ def build_parser() -> argparse.ArgumentParser:
         "environment", "case", "mesh", "models", "validation", "run",
         "monitor", "post", "settings",
     ], help="Open directly on a workflow page.")
+    parser.add_argument("--smoke-ui", action="store_true",
+                        help="Boot the full window, visit every page, print SMOKE_UI OK "
+                             "and exit 0 (used by CI to verify frozen builds).")
     return parser
 
 
@@ -78,4 +81,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.page:
         window.navigate_to(args.page)
     window.show()
+
+    if args.smoke_ui:
+        # Exercise every page constructor and layout offscreen, then leave.
+        for key in ("environment", "case", "mesh", "models", "validation",
+                    "run", "monitor", "post", "settings"):
+            window.navigate_to(key)
+            app.processEvents()
+        app.processEvents()
+        print("SMOKE_UI OK")
+        return 0
+
     return app.exec()
