@@ -1,2 +1,143 @@
-# OpenFOAM-GUI
-OenFOAM GUI
+# OpenFOAM GUI
+
+A production desktop environment for the **OpenFOAM Foundation v14** release —
+the official, open-source CFD toolchain from [openfoam.org](https://openfoam.org/version/14/).
+
+Create, validate, run, monitor and post-process incompressible CFD cases from a
+single bright, step-by-step application. Native on Linux; on Windows it drives
+OpenFOAM inside the Foundation's supported **WSL2 + Ubuntu** route.
+
+> **Never substitutes another OpenFOAM.** OpenCFD / OpenFOAM.com builds, other
+> versions and invented commands are rejected at detection time and never used
+> as a fallback. Every claim the GUI makes about your installation, mesh,
+> residuals and coefficients is computed from real files and processes.
+
+![Environment page](docs/screenshots/01-environment.png)
+
+## Features
+
+- **Environment & Runtime** — detects `/opt/openfoam14/etc/bashrc`, sources it,
+  and requires `WM_PROJECT_VERSION == 14`. All probes shown verbatim
+  (`foamVersion`, tool resolution via `command -v`, OS release, core count).
+  Shows the exact official install commands; installs **only** with your
+  approval (`sudo -n`), never silently. ([14-ubuntu](https://openfoam.org/download/14-ubuntu/),
+  [Windows/WSL2](https://openfoam.org/download/windows/))
+- **Case Setup** — wizard for 2-D planar cases: lid-driven cavity or
+  inlet→outlet duct, SI-unit fluid presets, ν input, laminar or the v14-tested
+  RAS models (`kEpsilon`, `realizableKE`, `ShihQuadraticKE`, `LienCubicKE`,
+  `kOmega`, `kOmega2006`, `kOmegaSST`, `v2f`, `SpalartAllmaras`), steady (SIMPLE)
+  or transient (PIMPLE), verification-of-blockMesh gridding, optional
+  `forces`/`forceCoeffs`/`probes` function objects (written to `system/functions`).
+  Opening an existing generated case reloads its full configuration.
+- **Geometry & Mesh** — `blockMesh` + `checkMesh` with live output, parsed
+  mesh-quality tiles (cells, aspect ratio, non-orthogonality, skewness, twist)
+  and a quality verdict. `snappyHexMesh` dictionary authoring from your own
+  STL is provided as an advanced, never-auto-run action.
+- **Models & Boundary Conditions** — physics model and derived turbulence
+  estimates (k, ε, ω at a 5 % intensity inflow, y⁺ regime), numerics mode,
+  and surgical per-patch BC editing of the `0/` field files (untouched patches
+  stay byte-identical; originals backed up to `*.bak`).
+- **Validation** — structural, dictionary-syntax, dimension, patch-set,
+  empty-patch (2-D) and pressure-anchoring checks, numerics cross-checks, plus
+  mesh-quality and solver-log evidence when available. Unknown or missing
+  patches, singular pressure fields, inconsistent steady/transient schemes —
+  all caught before you spend CPU.
+- **Run** — pre-flight validation first; serial `foamRun`, or
+  `decomposePar` → `mpirun -np N foamRun -parallel` → `reconstructPar`;
+  hard timeouts, SIGTERM-then-SIGKILL cancellation, live console, logs saved
+  under `<case>/logs/`.
+- **Monitor** — live (1 s refresh) residuals, max Courant number, force
+  coefficients, cumulative continuity error — parsed incrementally from the
+  solver log and `postProcessing/`; PNG/CSV export.
+- **Post-processing** — results inventory (time dirs, function objects, tail-
+  averaged Cd/Cl), CSV export, one-click ParaView launch, FEA/FSI guidance.
+- **Settings** — workspace location, default cores, timeouts, log policy;
+  corrupt settings self-heal (backed up, reset to defaults).
+
+![Case setup](docs/screenshots/02-case-setup.png)
+![Run](docs/screenshots/05-run.png)
+![Monitor](docs/screenshots/06-monitor.png)
+![Validation](docs/screenshots/04-validation.png)
+
+## Requirements
+
+- **Linux** (native): an Ubuntu system supported by the Foundation's v14
+  packages (24.04 / 26.04), with the `openfoam14` package installed.
+  Other distributions work if `/opt/openfoam14` exists (e.g. from source) —
+  detection probes the actual bashrc, not the distro.
+- **Windows 10/11**: WSL2 + Ubuntu, then the same `openfoam14` package.
+  Native Windows solvers do not exist for the Foundation's OpenFOAM; this
+  application does not pretend otherwise.
+- **Python ≥ 3.10**, PySide6, matplotlib, numpy (installed automatically).
+
+## Install & run (from source)
+
+```bash
+git clone <this-repo> && cd OpenFOAM-GUI
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .
+openfoam-gui                # or: python -m openfoam_gui
+openfoam-gui --self-check   # headless integrity check (no GUI)
+```
+
+### OpenFOAM Foundation v14 itself
+
+Use the Foundation's official instructions — the application embeds them
+verbatim on the Environment page (Ubuntu):
+<https://openfoam.org/download/14-ubuntu/>
+
+```bash
+wget -O - https://dl.openfoam.org/gpg.key | sudo tee /etc/apt/trusted.gpg.d/openfoam.asc > /dev/null
+sudo rm -f /etc/apt/sources.list.d/*dl_openfoam_org*.list
+sudo add-apt-repository "http://dl.openfoam.org/ubuntu main dev"
+sudo apt update
+sudo apt -y install openfoam14
+```
+
+Windows: <https://openfoam.org/download/windows/> (WSL2 + Ubuntu, then the same steps).
+
+## What this application never does
+
+- Never installs anything without explicit approval.
+- Never runs a solver or mesher you did not ask for.
+- Never fabricates solver output, residual curves, progress or compatibility.
+  If a probe fails, the UI says so and shows why.
+- Never silently falls back to OpenCFD/openfoam.com/other versions.
+- Never embeds `functions` in `controlDict` (v14 reads `system/functions`).
+- Never commits a case to git, never phones home.
+
+## Development
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest tests/           # unit + offscreen UI tests (2 v14 integration tests skip unless v14 present)
+ruff check src tests    # lint (line-length 110, tests exempt from assert-lint)
+QT_QPA_PLATFORM=offscreen python scripts/smoke_check.py --ui
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the engineering decisions
+(execution model, security, parsers, validation philosophy), [docs/TESTING.md](docs/TESTING.md)
+for coverage and how CI exercises the real v14 toolchain, and
+[docs/FEA-FSI.md](docs/FEA-FSI.md) for the FEA/FSI boundary.
+
+## Status & limitations (read this)
+
+- The GUI is developed and unit/offscreen-tested on Linux. **The `integration-v14`
+  CI job installs `openfoam14` from the Foundation repository and runs the steady
+  cavity archetype end-to-end** (blockMesh → checkMesh → foamRun, then parses the
+  real solver log — all assertions pass on this branch). End-to-end execution has
+  not been exercised on a Windows machine, and only the cavity archetype has been
+  solver-run; other archetypes are template/parser-verified, not solver-verified.
+- `snappyHexMesh` case authoring is written but the dictionary is **never
+  auto-run**; validate STLs independently.
+- Solver-log and `forceCoeffs`/`forces` parsing is fixture-tested against the
+  documented v14 formats; exotic solver variants may not parse completely —
+  unparseable lines are ignored by design and never crash a run.
+- FEA / fluid–structure interaction is deliberately out of scope; see
+  [docs/FEA-FSI.md](docs/FEA-FSI.md).
+
+## License
+
+MIT. OpenFOAM is a registered trademark of OpenCFD Ltd; the OpenFOAM Foundation
+and openfoam.org are the canonical sources of the version 14 release.

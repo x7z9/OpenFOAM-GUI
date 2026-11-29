@@ -1,0 +1,283 @@
+"""Main application window: top bar, sidebar workflow navigation, page stack."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from openfoam_gui import __version__
+from openfoam_gui.ui.context import AppContext
+from openfoam_gui.ui.icons import icon
+from openfoam_gui.ui.pages.case_setup import CaseSetupPage
+from openfoam_gui.ui.pages.environment import EnvironmentPage
+from openfoam_gui.ui.pages.mesh import MeshPage
+from openfoam_gui.ui.pages.models import ModelsPage
+from openfoam_gui.ui.pages.monitor import MonitorPage
+from openfoam_gui.ui.pages.post import PostPage
+from openfoam_gui.ui.pages.run import RunPage
+from openfoam_gui.ui.pages.settings import SettingsPage
+from openfoam_gui.ui.pages.validation import ValidationPage
+from openfoam_gui.ui.theme import APP_STYLE
+from openfoam_gui.ui.widgets.step_nav import STEPS, StepNav
+
+PAGE_ORDER = [key for key, _, _ in STEPS] + ["settings"]
+
+PAGE_TITLES = {
+    "environment": "Environment & Runtime",
+    "case": "Case Setup",
+    "mesh": "Geometry & Mesh",
+    "models": "Models & Boundary Conditions",
+    "validation": "Validation",
+    "run": "Run",
+    "monitor": "Monitor",
+    "post": "Post-processing & Export",
+    "settings": "Settings",
+}
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.ctx = AppContext()
+        self.setWindowTitle(f"OpenFOAM GUI — Foundation v14  ·  v{__version__}")
+        self.resize(1440, 900)
+        self.setMinimumSize(1100, 720)
+        self.setStyleSheet(APP_STYLE)
+
+        central = QWidget()
+        central.setObjectName("root")
+        self.setCentralWidget(central)
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        outer.addWidget(self._build_topbar())
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        self.nav = StepNav()
+        self.nav.navigated.connect(self.navigate_to)
+        body.addWidget(self.nav)
+
+        self.stack = QStackedWidget()
+        self.pages = {
+            "environment": EnvironmentPage(self.ctx),
+            "case": CaseSetupPage(self.ctx),
+            "mesh": MeshPage(self.ctx),
+            "models": ModelsPage(self.ctx),
+            "validation": ValidationPage(self.ctx),
+            "run": RunPage(self.ctx),
+            "monitor": MonitorPage(self.ctx),
+            "post": PostPage(self.ctx),
+            "settings": SettingsPage(self.ctx),
+        }
+        for key in PAGE_ORDER:
+            self.stack.addWidget(self.pages[key])
+        body.addWidget(self.stack, 1)
+
+        body_wrap = QWidget()
+        body_wrap.setLayout(body)
+        outer.addWidget(body_wrap, 1)
+
+        self._build_menus()
+        self._build_statusbar()
+
+        # wiring
+        self.ctx.signals.navigate_to.connect(self.navigate_to)
+        self.ctx.signals.status_message.connect(self._set_status)
+        self.ctx.signals.environment_changed.connect(self._refresh_env_badge)
+        self.ctx.signals.case_changed.connect(self._refresh_case_chip)
+        self.ctx.signals.job_finished.connect(lambda *_: self._refresh_step_states())
+        self.ctx.signals.environment_changed.connect(lambda *_: self._refresh_step_states())
+        self.ctx.signals.case_changed.connect(lambda *_: self._refresh_step_states())
+        self.ctx.signals.mesh_quality_changed.connect(lambda *_: self._refresh_step_states())
+        self.ctx.signals.validation_done.connect(lambda *_: self._refresh_step_states())
+
+        self._badge_timer = QTimer(self)
+        self._badge_timer.setInterval(500)
+        self._badge_timer.timeout.connect(self._update_running_indicator)
+        self._badge_timer.start()
+
+        self.nav.set_current("environment")
+        self.stack.setCurrentWidget(self.pages["environment"])
+        self._refresh_step_states()
+        self._set_status("Ready — start with Environment & Runtime (Ctrl+1).")
+
+    # ------------------------------------------------------------- top bar
+    def _build_topbar(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName("topbar")
+        bar.setFixedHeight(58)
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(16, 0, 16, 0)
+        layout.setSpacing(12)
+
+        logo = QLabel()
+        logo.setPixmap(icon("logo", "#0e7490", 30).pixmap(30, 30))
+        layout.addWidget(logo)
+
+        title_col = QVBoxLayout()
+        title_col.setContentsMargins(0, 6, 0, 6)
+        title_col.setSpacing(0)
+        self.title_label = QLabel("OpenFOAM GUI")
+        self.title_label.setObjectName("appTitle")
+        subtitle = QLabel("FOUNDATION v14 · CFD WORKFLOW")
+        subtitle.setObjectName("appSubtitle")
+        title_col.addWidget(self.title_label)
+        title_col.addWidget(subtitle)
+        layout.addLayout(title_col)
+        layout.addStretch(1)
+
+        self.case_chip = QLabel("no case open")
+        self.case_chip.setObjectName("chipInfo")
+        self.case_chip.setStyleSheet(
+            "background:#f1f5f9; border:1px solid #e3e8f0; border-radius:12px;"
+            "padding: 4px 12px; font-size: 12px; color:#334155;"
+        )
+        layout.addWidget(self.case_chip)
+
+        self.env_badge = QLabel("● v14 not verified")
+        self.env_badge.setObjectName("chipBad")
+        self.env_badge.setStyleSheet(
+            "background:#fef2f2; border:1px solid #fecaca; border-radius:12px;"
+            "padding: 4px 12px;"
+        )
+        layout.addWidget(self.env_badge)
+        return bar
+
+    # ------------------------------------------------------------ menus
+    def _build_menus(self) -> None:
+        file_menu = self.menuBar().addMenu("&File")
+        open_action = QAction("Open case…", self)
+        open_action.setShortcut(QKeySequence("Ctrl+O"))
+        open_action.triggered.connect(lambda: self.navigate_to("case"))
+        file_menu.addAction(open_action)
+        file_menu.addSeparator()
+        exit_action = QAction("Exit", self)
+        exit_action.setShortcut(QKeySequence.StandardKey.Quit)
+        exit_action.triggered.connect(self.close)
+        file_menu.addAction(exit_action)
+
+        nav_menu = self.menuBar().addMenu("&Workflow")
+        for i, key in enumerate(PAGE_ORDER):
+            action = QAction(PAGE_TITLES[key], self)
+            action.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))
+            action.triggered.connect(lambda _=False, k=key: self.navigate_to(k))
+            nav_menu.addAction(action)
+
+        help_menu = self.menuBar().addMenu("&Help")
+        about = QAction("About OpenFOAM GUI", self)
+        about.triggered.connect(self._about)
+        help_menu.addAction(about)
+        docs = QAction("OpenFOAM v14 — official site", self)
+        docs.triggered.connect(lambda: self._open_url("https://openfoam.org/version/14/"))
+        help_menu.addAction(docs)
+        download = QAction("OpenFOAM 14 — Ubuntu packages", self)
+        download.triggered.connect(lambda: self._open_url("https://openfoam.org/download/14-ubuntu/"))
+        help_menu.addAction(download)
+        windows = QAction("OpenFOAM 14 — Windows (WSL2)", self)
+        windows.triggered.connect(lambda: self._open_url("https://openfoam.org/download/windows/"))
+        help_menu.addAction(windows)
+
+    # --------------------------------------------------------- status bar
+    def _build_statusbar(self) -> None:
+        bar = self.statusBar()
+        self.status_label = QLabel("Ready")
+        bar.addWidget(self.status_label, 1)
+        self.running_label = QLabel("")
+        self.running_label.setStyleSheet("color:#b45309; font-weight:600;")
+        bar.addPermanentWidget(self.running_label)
+        version_label = QLabel(f"Qt {self._qt_version()}  ·  OpenFOAM GUI {__version__}")
+        version_label.setStyleSheet("color:#94a3b8;")
+        bar.addPermanentWidget(version_label)
+
+    @staticmethod
+    def _qt_version() -> str:
+        from PySide6.QtCore import qVersion
+
+        return qVersion()
+
+    # ------------------------------------------------------------ navigation
+    def navigate_to(self, key: str) -> None:
+        page = self.pages.get(key)
+        if page is None:
+            return
+        self.stack.setCurrentWidget(page)
+        self.nav.set_current(key)
+        self._refresh_step_states()
+
+    def _refresh_step_states(self) -> None:
+        ctx = self.ctx
+        self.nav.set_state("environment", "done" if ctx.environment_ready() else "pending")
+        self.nav.set_state("case", "done" if ctx.current_case is not None else "pending")
+        mesh_ok = bool(ctx.mesh_quality is not None and ctx.mesh_quality.mesh_ok)
+        self.nav.set_state("mesh", "done" if mesh_ok else "pending")
+        self.nav.set_state("models", "done" if ctx.case_config is not None else "pending")
+        validation = ctx.last_validation
+        self.nav.set_state("validation", "done" if (validation is not None and validation.ok) else "pending")
+        result = ctx.last_run_result
+        run_ok = result is not None and getattr(result, "succeeded", False)
+        self.nav.set_state("run", "done" if run_ok else "pending")
+        monitor_done = bool(ctx.log_parser.log.steps)
+        self.nav.set_state("monitor", "done" if monitor_done else "pending")
+        post_done = ctx.current_case is not None and (ctx.current_case / "postProcessing").is_dir()
+        self.nav.set_state("post", "done" if post_done else "pending")
+
+    def _refresh_env_badge(self, report=None) -> None:
+        if self.ctx.environment_ready():
+            self.env_badge.setText("● Foundation v14 ready")
+            self.env_badge.setStyleSheet(
+                "background:#ecfdf5; border:1px solid #a7f3d0; border-radius:12px;"
+                "padding: 4px 12px; color:#047857; font-weight:650; font-size:12px;"
+            )
+        else:
+            self.env_badge.setText("● v14 not verified")
+            self.env_badge.setStyleSheet(
+                "background:#fef2f2; border:1px solid #fecaca; border-radius:12px;"
+                "padding: 4px 12px; color:#b91c1c; font-weight:650; font-size:12px;"
+            )
+
+    def _refresh_case_chip(self, path) -> None:
+        if path is None:
+            self.case_chip.setText("no case open")
+        else:
+            self.case_chip.setText(f"case: {path.name}")
+            self.case_chip.setToolTip(str(path))
+
+    def _set_status(self, message: str) -> None:
+        self.status_label.setText(message)
+
+    def _update_running_indicator(self) -> None:
+        if self.ctx.is_job_running():
+            self.running_label.setText("● job running…")
+        else:
+            self.running_label.setText("")
+
+    def _about(self) -> None:
+        QMessageBox.about(
+            self,
+            "About OpenFOAM GUI",
+            f"<h3>OpenFOAM GUI {__version__}</h3>"
+            "<p>A production desktop environment for the "
+            "<b>OpenFOAM Foundation v14</b> release.</p>"
+            "<p>Linux: native. Windows: via the Foundation's supported WSL2 + Ubuntu route.</p>"
+            "<p>No solver output is ever fabricated. Every claim the application makes about your "
+            "installation, mesh, residuals and coefficients is computed from real files and processes.</p>",
+        )
+
+    def _open_url(self, url: str) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl(url))
