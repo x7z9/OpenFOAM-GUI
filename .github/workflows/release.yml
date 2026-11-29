@@ -94,20 +94,54 @@ jobs:
           fi
           ls -la dist/
       - name: Silent install, installed-exe smoke test, silent uninstall
-        shell: bash
+        shell: pwsh
         run: |
-          set -e
-          export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
-          VER="${GITHUB_REF_NAME#v}"
-          MSI="dist/OpenFOAM-GUI-${VER}-windows-x64.msi"
-          msiexec /i "$(cygpath -w "$MSI")" /qn /l*v msi-install.log || { tail -n 40 msi-install.log; exit 1; }
-          EXE="$LOCALAPPDATA/Programs/OpenFOAM GUI/openfoam-gui.exe"
-          for i in $(seq 1 30); do [ -f "$EXE" ] && break; sleep 2; done
-          [ -f "$EXE" ] || { echo "installed exe not found at $EXE"; exit 1; }
-          "$EXE" --self-check
-          "$EXE" --smoke-ui
-          msiexec /x "$(cygpath -w "$MSI")" /qn /l*v msi-uninstall.log || { tail -n 40 msi-uninstall.log; exit 1; }
-          if [ -f "$EXE" ]; then echo "installed exe still present after uninstall"; exit 1; else echo "uninstall clean: exe removed"; fi
+          $ErrorActionPreference = 'Stop'
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:MPLBACKEND = 'Agg'
+          $ver = $env:GITHUB_REF_NAME -replace '^v', ''
+          $msi = (Resolve-Path "dist/OpenFOAM-GUI-$ver-windows-x64.msi").Path
+          Write-Host "=== installing $msi"
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v msi-install.log" -PassThru -NoNewWindow
+          $deadline = (Get-Date).AddMinutes(30)
+          while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 15
+            $logSize = if (Test-Path msi-install.log) { (Get-Item msi-install.log).Length } else { 0 }
+            Write-Host ("waiting for msiexec... {0:HH:mm:ss} log bytes: {1}" -f (Get-Date), $logSize)
+          }
+          if (-not $p.HasExited) {
+            Write-Host '::error::msiexec install timed out after 30 minutes; last MSI log lines:'
+            Get-Content msi-install.log -Tail 80
+            $p.Kill()
+            exit 1
+          }
+          Write-Host "msiexec install exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) {
+            Write-Host '::error::MSI install failed; last MSI log lines:'
+            Get-Content msi-install.log -Tail 80
+            exit 1
+          }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\OpenFOAM GUI\openfoam-gui.exe'
+          Write-Host "=== installed exe: $exe (exists: $(Test-Path $exe))"
+          if (-not (Test-Path $exe)) { Write-Host '::error::installed exe not found'; exit 1 }
+          Write-Host '=== running installed --self-check'
+          & $exe --self-check
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::installed --self-check failed ($LASTEXITCODE)"; exit $LASTEXITCODE }
+          Write-Host '=== running installed --smoke-ui'
+          & $exe --smoke-ui
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::installed --smoke-ui failed ($LASTEXITCODE)"; exit $LASTEXITCODE }
+          Write-Host '=== uninstalling'
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /l*v msi-uninstall.log" -PassThru -NoNewWindow
+          $deadline = (Get-Date).AddMinutes(15)
+          while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 10
+            Write-Host ("waiting for uninstall... {0:HH:mm:ss}" -f (Get-Date))
+          }
+          if (-not $p.HasExited) { Write-Host '::error::msiexec uninstall timed out'; $p.Kill(); exit 1 }
+          Write-Host "msiexec uninstall exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Host '::error::MSI uninstall failed'; Get-Content msi-uninstall.log -Tail 80; exit 1 }
+          if (Test-Path $exe) { Write-Host '::error::installed exe still present after uninstall'; exit 1 }
+          Write-Host 'uninstall clean: exe removed'
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
