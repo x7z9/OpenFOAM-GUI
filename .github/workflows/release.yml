@@ -85,17 +85,16 @@ jobs:
           $rc = $LASTEXITCODE
           Write-Host "MpCmdRun exit code: $rc (0 = no threats, 2 = threat found)"
           if (Test-Path scan-output.txt) { Get-Content scan-output.txt | Write-Host }
-          $detections = @(Get-MpThreatDetection -ErrorAction SilentlyContinue |
-                          Sort-Object InitialDetectionTime -Descending | Select-Object -First 5)
-          $threats = @(Get-MpThreat -ErrorAction SilentlyContinue)
-          foreach ($d in $detections) {
-            $t = $threats | Where-Object { $_.ThreatID -eq $d.ThreatID } | Select-Object -First 1
-            $name = if ($t) { $t.ThreatName } else { "ThreatID-$($d.ThreatID)" }
-            $res = ($d.Resources -join ';')
-            Write-Host "::warning::Defender detection: $name resources=$res"
-          }
-          if ($detections.Count -eq 0) {
-            foreach ($t in ($threats | Select-Object -First 5)) { Write-Host "::warning::Defender active threat: $($t.ThreatName)" }
+          $hits = @(Select-String -Path scan-output.txt -Pattern 'threat|malware|virus|trojan|infected|found' -AllMatches -ErrorAction SilentlyContinue |
+                    Select-Object -First 20)
+          foreach ($h in $hits) { Write-Host "::warning::scan-output: $($h.Line.Trim())" }
+          $logDir = Join-Path $env:ProgramData 'Microsoft\Windows Defender\Scans'
+          $mplog = Get-ChildItem $logDir -Filter 'mplog-*.log' -ErrorAction SilentlyContinue |
+                   Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($mplog) {
+            $lines = @(Select-String -Path $mplog.FullName -Pattern 'threat|malware|virus|trojan|detected|signature' -ErrorAction SilentlyContinue |
+                       Select-Object -Last 20)
+            foreach ($l in $lines) { Write-Host "::warning::mplog: $($l.Line.Trim())" }
           }
           if ($rc -eq 2) { Write-Host '::error::Microsoft Defender reported threats in dist/ (details in warnings above)'; exit 1 }
           exit 0
@@ -259,20 +258,23 @@ jobs:
           fi
           sudo systemctl stop clamav-freshclam.service 2>/dev/null || true
           sudo pkill -f freshclam 2>/dev/null || true
-          sudo freshclam --no-warnings > /tmp/freshclam.log 2>&1
-          if ! ls /var/lib/clamav/*.cvd /var/lib/clamav/*.cld > /dev/null 2>&1; then
-            echo "::warning::no ClamAV signature database present - artifact malware scan SKIPPED. freshclam said: $(tail -c 700 /tmp/freshclam.log | tr '\n' '|')"
-            exit 0
-          fi
+          sudo freshclam --no-warnings > /tmp/freshclam.log 2>&1 || true
+          echo "=== freshclam tail"; tail -n 3 /tmp/freshclam.log
+          echo "=== ls /var/lib/clamav"; sudo ls -la /var/lib/clamav | head
           echo "=== clamscan -ri --scan-archive=yes dist"
           sudo clamscan -ri --scan-archive=yes --max-filesize=500M --max-scansize=1200M dist > clamscan.log 2>&1
           rc=$?
           tail -n 25 clamscan.log
           if [ "$rc" -eq 1 ]; then
+            grep -E 'FOUND' clamscan.log | head -10 | while read -r l; do echo "::error::$l"; done
             echo "::error::ClamAV DETECTED malware in release artifacts"
             exit 1
           elif [ "$rc" -ge 2 ]; then
-            echo "::error::ClamAV scan error (exit $rc)"
+            if grep -qiE 'no such file or directory|no supported database|database files found' clamscan.log; then
+              echo "::warning::ClamAV signature database unavailable - artifact malware scan SKIPPED (exit $rc)"
+              exit 0
+            fi
+            echo "::error::ClamAV scan error (exit $rc) - see log above"
             exit 1
           fi
           echo "ClamAV: no known malware found in dist/"
