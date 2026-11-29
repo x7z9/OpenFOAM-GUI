@@ -44,18 +44,28 @@ Pick one route. Option A is free for this project.
 
 ### Option A — SignPath Foundation (free, for open-source projects)
 
-This repository is MIT-licensed, builds from CI, and is actively maintained —
-the prerequisites SignPath lists (see <https://signpath.org>). Steps:
+Prerequisites — all already in place in this repo (verified 2026-11-29):
 
-1. Apply at <https://signpath.org> (OSI-approved license, CI-built artifacts,
-   already released — all satisfied).
-2. Once accepted, you get a signing policy + API token.
-3. Wire their GitHub signing action into `release.yml` (their docs); publishing
-   then requires manual approval per release.
+- OSI-approved license (MIT) and public, actively maintained project with public releases (v1.0.0, v1.0.1).
+- Binaries built from source in CI by GitHub Actions from the tagged commit.
+- This repository now carries the **Code signing policy** (see the README section of
+  the same name): artifacts covered, CI build origin, roles (single-maintainer
+  roles disclosed), and a privacy statement (no network code; no data collection).
+- `SECURITY.md` is present.
 
-Certificate is issued to **"SignPath Foundation"** (not to you personally),
-still fully eliminates the "unknown publisher" state for many users; new
-releases may still briefly show SmartScreen until publisher reputation accrues.
+What only the repository owner can do:
+
+1. Create the application at <https://signpath.org> (choose the Foundation's OSS program).
+2. Ensure the owner's GitHub account has MFA enabled (SignPath requires MFA for all members).
+3. Complete their verification and approval. Approval is manual and may take some time.
+4. Once approved: signing happens per release with your manual approval; the
+   release workflow can then be wired to their GitHub Action (their docs), or you
+   keep requesting manual signing for GitHub-built artifacts.
+
+Certificate is issued to **"SignPath Foundation"** (not to you personally). SmartScreen
+reputation for brand-new signing identities still accrues over time; signing plus
+reputable download volume (more users, more releases) is what retires the prompt
+permanently. EV-class certificates bypass it immediately.
 
 ### Option B — Azure Artifact Signing (formerly Trusted Signing, paid, Microsoft)
 
@@ -85,9 +95,11 @@ when the secrets are absent (it never fabricates or embeds a certificate).
 
 ## What users should do until signing lands
 
-1. Verify the SHA-256 of what you downloaded against `SHA256SUMS.txt`
-   (Linux/macOS: `sha256sum -c SHA256SUMS.txt`; Windows PowerShell:
-   `Get-FileHash .\OpenFOAM-GUI-1.0.1-windows-x64.exe`).
+1. Verify the SHA-256 of what you downloaded against `SHA256SUMS.txt`:
+   - Linux/macOS: `sha256sum -c SHA256SUMS.txt`
+   - Windows PowerShell: `Get-FileHash .\OpenFOAM-GUI-1.0.1-windows-x64.msi -Algorithm SHA256`
+     and compare with the `SHA256SUMS.txt` value
+   (If you see a mismatch, do not run the file; re-download from the Releases page.)
 2. Only then, for the SmartScreen prompt: **More info → Run anyway**.
 3. If your browser blocks the download, choose "Keep" — that is the browser's
    blanket policy for executable files, not a verdict on this software.
