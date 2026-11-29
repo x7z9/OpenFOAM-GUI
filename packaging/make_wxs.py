@@ -4,8 +4,8 @@ Usage:
     python packaging/make_wxs.py dist/openfoam-gui packaging/windows/Product.wxs \
         --version 1.0.0 --upgrade-code 7C9E7B7A-1E2A-4F8D-9B3E-2A9F3A5B6C01
 
-One component per file with auto GUIDs (Guid="*"): robust for large trees and
-MSI database limits. Installs per-user into %LocalAppData%\\Programs\\OpenFOAM GUI
+One component per file WITHOUT explicit GUIDs — WiX v4/v5 auto-generates
+them (Guid="*" is rejected as an illegal GUID). Installs per-user into %LocalAppData%\\Programs\\OpenFOAM GUI
 with a Start Menu shortcut; uninstall/repair handled by Windows Installer.
 """
 
@@ -33,7 +33,7 @@ TEMPLATE = """<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="StartMenuAppFolder" Name="OpenFOAM GUI">
-        <Component Id="StartMenuShortcut" Guid="*">
+        <Component Id="StartMenuShortcut">
           <Shortcut Name="OpenFOAM GUI" Description="CFD case manager for OpenFOAM Foundation v14"
                     Target="[INSTALLFOLDER]openfoam-gui.exe" WorkingDirectory="INSTALLFOLDER"
                     Icon="openfoam.ico" />
@@ -113,7 +113,7 @@ def build(bundle: Path, out: Path, version: str, upgrade_code: str, icon: Path) 
     group_lines = ['      <ComponentGroup Id="ProductComponents">']
     for fid, fname, source, parent_id in file_entries:
         group_lines.append(
-            f'        <Component Id="CMP_{fid}" Directory="{parent_id}" Guid="*">'
+            f'        <Component Id="CMP_{fid}" Directory="{parent_id}">'
         )
         key = " KeyPath=\"yes\""
         group_lines.append(

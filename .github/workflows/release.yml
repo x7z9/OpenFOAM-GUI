@@ -69,13 +69,25 @@ jobs:
       - name: Build MSI with WiX
         shell: bash
         run: |
-          set -e
+          set +e
           VER="${GITHUB_REF_NAME#v}"
-          dotnet tool install --global wix --version 5.0.2
+          dotnet tool install --global wix --version 5.0.2 > "$RUNNER_TEMP/wix-install.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/wix-install.log"
+          if [ $rc -ne 0 ]; then echo "::error::wix tool install failed"; exit $rc; fi
           export PATH="$PATH:$HOME/.dotnet/tools"
           python packaging/make_wxs.py dist/openfoam-gui packaging/windows/Product.wxs \
-            --version "$VER" --upgrade-code 7C9E7B7A-1E2A-4F8D-9B3E-2A9F3A5B6C01
-          wix build packaging/windows/Product.wxs -arch x64 -o "dist/OpenFOAM-GUI-${VER}-windows-x64.msi"
+            --version "$VER" --upgrade-code 7C9E7B7A-1E2A-4F8D-9B3E-2A9F3A5B6C01 > "$RUNNER_TEMP/wix.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/wix.log"
+          if [ $rc -ne 0 ]; then echo "::error::make_wxs.py failed"; exit $rc; fi
+          wix build packaging/windows/Product.wxs -arch x64 -o "dist/OpenFOAM-GUI-${VER}-windows-x64.msi" > "$RUNNER_TEMP/wix.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/wix.log"
+          if [ $rc -ne 0 ]; then
+            echo "::error::WIXLOG_B64=$(tail -c 5500 "$RUNNER_TEMP/wix.log" | base64 -w0)"
+            exit $rc
+          fi
           ls -la dist/
       - name: Silent install, installed-exe smoke test, silent uninstall
         shell: bash
