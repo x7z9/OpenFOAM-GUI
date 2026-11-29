@@ -71,10 +71,10 @@ jobs:
         run: |
           set -e
           VER="${GITHUB_REF_NAME#v}"
-          dotnet tool install --global wix
+          dotnet tool install --global wix --version 5.0.2
           export PATH="$PATH:$HOME/.dotnet/tools"
           python packaging/make_wxs.py dist/openfoam-gui packaging/windows/Product.wxs \
-            --version "$VER.0" --upgrade-code 7C9E7B7A-1E2A-4F8D-9B3E-2A9F3A5B6C01
+            --version "$VER" --upgrade-code 7C9E7B7A-1E2A-4F8D-9B3E-2A9F3A5B6C01
           wix build packaging/windows/Product.wxs -arch x64 -o "dist/OpenFOAM-GUI-${VER}-windows-x64.msi"
           ls -la dist/
       - name: Silent install, installed-exe smoke test, silent uninstall
@@ -85,13 +85,13 @@ jobs:
           VER="${GITHUB_REF_NAME#v}"
           MSI="dist/OpenFOAM-GUI-${VER}-windows-x64.msi"
           msiexec /i "$(cygpath -w "$MSI")" /qn /l*v msi-install.log || { tail -n 40 msi-install.log; exit 1; }
-          EXE="$LOCALAPPDATA\\Programs\\OpenFOAM GUI\\openfoam-gui.exe"
+          EXE="$LOCALAPPDATA/Programs/OpenFOAM GUI/openfoam-gui.exe"
           for i in $(seq 1 30); do [ -f "$EXE" ] && break; sleep 2; done
           [ -f "$EXE" ] || { echo "installed exe not found at $EXE"; exit 1; }
           "$EXE" --self-check
           "$EXE" --smoke-ui
           msiexec /x "$(cygpath -w "$MSI")" /qn /l*v msi-uninstall.log || { tail -n 40 msi-uninstall.log; exit 1; }
-          [ ! -f "$EXE" ] && echo "uninstall clean: exe removed"
+          if [ -f "$EXE" ]; then echo "installed exe still present after uninstall"; exit 1; else echo "uninstall clean: exe removed"; fi
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
