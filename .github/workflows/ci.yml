@@ -98,16 +98,29 @@ jobs:
             libfontconfig1 libglib2.0-0 libxcb-cursor0
       - name: Add the OpenFOAM Foundation apt repository (official steps)
         run: |
-          wget -q -O - https://dl.openfoam.org/gpg.key | sudo tee /etc/apt/trusted.gpg.d/openfoam.asc > /dev/null
+          wget -q --tries=3 --timeout=30 -O - https://dl.openfoam.org/gpg.key | sudo tee /etc/apt/trusted.gpg.d/openfoam.asc > /dev/null
           sudo rm -f /etc/apt/sources.list.d/*dl_openfoam_org*.list
-          sudo add-apt-repository "http://dl.openfoam.org/ubuntu main dev"
+          sudo add-apt-repository -y "http://dl.openfoam.org/ubuntu main dev"
           if grep -q 'VERSION_ID="26.04"' /etc/os-release; then
             sudo sed -i 's/^\(deb\).*\(http\)/\1 [arch=amd64] \2/' /etc/apt/sources.list.d/*dl_openfoam_org*.list
           fi
+      # The Foundation apt CDN is occasionally slow/flaky; bounded retries keep
+      # the job honest about real failures without dying on transient 5xx.
       - name: Install OpenFOAM 14
         run: |
-          sudo apt-get update
-          sudo apt-get install -y openfoam14
+          set -e
+          for attempt in 1 2 3; do
+            echo "== apt-get attempt ${attempt} =="
+            if sudo apt-get -o Acquire::Retries=3 update && \
+               sudo apt-get -o Acquire::Retries=3 install -y openfoam14; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "::error::openfoam14 install failed after 3 attempts"
+              exit 100
+            fi
+            sleep 20
+          done
       - name: Verify installation exactly as the GUI does
         run: |
           . /opt/openfoam14/etc/bashrc
