@@ -1,0 +1,158 @@
+# Architecture — OpenFOAM GUI (Foundation v14)
+
+Audience: maintainers and reviewers. Every decision below is deliberate; amend
+here first when changing course.
+
+## 1. Product scope and hard constraints
+
+- **Target runtime: OpenFOAM Foundation v14 only** (openfoam.org), on Linux
+  natively and on Windows through the Foundation-documented WSL2 + Ubuntu
+  route. There is no official native Windows OpenFOAM; the application models
+  exactly that and says so in the UI.
+- **Never fake anything.** Detection, verification, solver progress, residuals,
+  forces: everything rendered by the GUI comes from files and processes on the
+  user's machine. If a probe fails, the reason is surfaced verbatim.
+  Synthetic progress bars or "successful" banners without evidence are treated
+  as defects.
+- **User approval before optional tooling** (ParaView/paraview, snappyHexMesh
+  meshing steps, anything requiring sudo). Nothing is installed silently.
+- **FEA/FSI is out of scope** of the core product; only validated paths are
+  documented (docs/FEA-FSI.md). We do not approximate structural FEM.
+
+## 2. Technology choices
+
+| Decision | Choice | Rationale |
+|---|---|---|
+| Language | Python ≥ 3.10 | v14 is C++-centric; Python is the sanctioned glue for GUIs and the ABI is stable for Qt wheels. |
+| GUI toolkit | PySide6 (LGPL) | Mature, themable, fast offscreen rendering for CI smoke tests. LGPL compatible with MIT app code. |
+| Plots | matplotlib (Agg/Qt) | Renders server-side style plots without a display; exports PNG directly. |
+| Layout | `src/` layout, setuptools | Prevents importing from CWD; editable install = real install. |
+| Tests | pytest + pytest-qt | Offscreen (`QT_QPA_PLATFORM=offscreen`) so CI runs UI tests headlessly. |
+| Lint | ruff | Single tool for pyflakes/pycodestyle/isort/bugbear subset; line-length 110. |
+
+## 3. Execution model (how OpenFOAM is actually invoked)
+
+OpenFOAM is never executed "bare". Every invocation goes through the official
+environment script, mirroring what a Foundation user does in a terminal:
+
+```
+Linux:    bash -lc '. /opt/openfoam14/etc/bashrc && exec <tool> <args…>'   (cwd = case dir)
+Windows:  wsl.exe [-d <distro>] -- bash -lc 'cd <posix case path> && . bashrc && exec …'
+```
+
+- Argument safety: argv vectors, never `os.system`; dynamic fragments are
+  `shlex.quote`d; control characters rejected; tool names restricted to
+  `ALLOWED_TOOLS` (no shells, editors or network tools).
+- Timeouts: every job has a hard cap (`JobOptions.timeout_s`, default 6 h for
+  solves, 1 h for mesh) plus a watchdog thread that SIGTERMs, then SIGKILLs.
+- Cancellation: `ProcessJob.cancel()` → SIGTERM → grace → SIGKILL; UI Cancel
+  button calls it; results carry `cancelled`/`timed_out` flags that propagate
+  to the Run page banner.
+- Streaming: stdout/stderr are read on separate threads and re-emitted as Qt
+  signals (`job_line`) so the UI thread never blocks; an incremental log
+  parser consumes lines as they arrive.
+- Detection is a **probe script** (`_probe_script`) run through the same
+  pathway, printing `BASHRC_MISSING` / `WM_PROJECT_VERSION=…` / `TOOL <n> <path>`
+  markers that the report builder parses. `foamVersion` is a secondary probe.
+  Version must be exactly `14`, source_ok + bashrc_present required for
+  `v14_ok`. Detection failures list concrete issues (never "unknown error").
+
+## 4. Module map
+
+```
+src/openfoam_gui/
+  app.py / __main__.py       entry: --self-check, --page, console script
+  core/
+    commands.py              allowlist, quoting, argv construction (linux + wsl)
+    openfoam.py              detection, official install steps, WSL dispatch
+    runner.py                ProcessJob: threads, pumps, timeout, cancel, result
+    settings.py              XDG config, atomic save, corruption self-heal
+    workspace.py             case root, name sanitisation, recent cases, case_solver()
+    platform_info.py/wsl.py  host probing; WSL list/translate (UNC rejected)
+  casegen/
+    spec.py                  CaseConfig dataclasses; v14 RAS catalogue; SI fluids
+    templates.py             dictionary generators (controlDict … functions)
+    foamdict.py              FoamFile header writer
+    generator.py             case writer; overwrite protection; metadata
+                             (case.openfoam-gui.json); regenerate_model_files()
+    validator.py             structural/syntax/dimensions/patch/numerics checks
+    bc_edit.py               surgical boundaryField edits (+ .bak backups)
+    logparse.py              incremental solver-log parser (best effort)
+    meshcheck.py             checkMesh output parser
+    forceparse.py            force(Coeffs).dat / probes parsers
+  ui/
+    theme.py icons.py        light palette, painted line icons
+    widgets/                 Card/Banner/StatTile/ElidedLabel, ConsoleWidget,
+                             LivePlotPanel, StepNav
+    pages/                   one page per workflow step (see below)
+    main_window.py           sidebar + stack + status bar + menus
+    context.py               AppContext (settings, jobs, signals) — no widgets!
+    jobbridge.py             QThread bridge: ProcessJob → Qt signals
+```
+
+### Page inventory and navigation
+
+`environment → case → mesh → models → validation → run → monitor → post`
+(+ `settings`). Pages never reach into each other; cross-page communication is
+via `ContextSignals` (`navigate_to(str)`, `case_changed`, `job_*`, …). The
+sidebar badge states (pending/done) are derived from context truth: environment
+probe OK, case set, mesh OK verdict, config set, validation OK, run succeeded,
+log contains iterations, postProcessing exists — not from "the user clicked".
+
+## 5. Key invariants (do not violate)
+
+1. **Function objects live in `system/functions`** (v14 `functionObjectList`
+   reads only that file). Never emit `controlDict::functions`.
+2. **Steady ⇒ SIMPLE + relaxation + residualControl; transient ⇒ PIMPLE +
+   Euler ddt;** inconsistent pairs are a validation error.
+3. **Pressure must be anchored.** Generated closed-domain cases get
+   `pRefCell 0; pRefValue 0;` in SIMPLE/PIMPLE unless a `fixedValue` p patch
+   exists; the validator raises `E_PRESSURE_ANCHOR` otherwise.
+4. **Incompressible, constant-viscosity only.** The wizard's assumptions card
+   states this; ν is kinematic; pressure is `[kinematicPressure]` (m²/s²).
+5. **Patch sets must agree across all `0/` fields and exist in blockMeshDict**,
+   and `empty` patches stay `empty` in every field (2-D consistency).
+6. **Writes are surgical.** BC edits touch only `boundaryField` blocks and
+   back up to `*.bak`; `regenerate_model_files` rewrites only the five
+   model/numerics dictionaries with `.bak-<timestamp>` backups; fields, mesh
+   and functions are never rewritten by "Apply" buttons.
+7. **Never overwrite silently.** `generate_case` refuses to clobber an existing
+   directory unless `overwrite=True` is passed explicitly by an interactive call.
+
+## 6. Failure policy
+
+- Missing/corrupt settings → backed up (`.corrupt.json`), reset to defaults.
+- Parsers are best-effort and never raise on hostile input; unknown lines are
+  skipped, which is preferable to a crash during a long solve.
+- Every spawned process ends with a `ProcessResult` carrying `returncode`,
+  `timed_out`, `cancelled`, `duration_s`; UI banners render failure from that
+  object, never from heuristics.
+- OpenFOAM missing/partial → UI says "not verified" with the concrete reason;
+  install path is shown, never executed without approval.
+- Self-check (`openfoam-gui --self-check`) never hangs: detection has a hard
+  timeout; its failure is printed, not raised.
+
+## 7. Security notes
+
+- No `shell=True` anywhere; `bash -lc` is Linux's sanctioned mechanism for
+  activating third-party environments (same as sourcing bashrc manually), with
+  fully quoted, allowlisted content.
+- WSL path translation rejects UNC paths; drive letters map to `/mnt/<d>`.
+- Sudo is used only for the official install steps with `-n` (non-interactive);
+  interactive sudo is deliberately not offered because a GUI password prompt
+  would be a worse security story than terminal commands.
+- `.openfoam-gui` stores no credentials; case metadata contains no secrets.
+- Log files may contain mesh/geometry names (paths) — they stay local.
+
+## 8. Known limitations / deliberate gaps
+
+- The Run page chains decompose→solve→reconstruct in-process; it does not yet
+  resume a partially completed chain after a crash.
+- Monitor plots pull from the in-memory parser; "reload from disk" re-parses
+  the newest `logs/*.log` only.
+- `forces`/`forceCoeffs` `patches (…)` selection syntax is generated per the
+  v14 tutorial layout but has not been exercised against a live solver run in
+  this development environment (v14 is not installable on the Debian sandbox);
+  CI's `integration-v14` job is the source of truth for solver behaviour.
+- ParaView launch is fire-and-forget detached; no status UI beyond the banner.
+- No auto-update, no telemetry (`check_updates` is stored but always false).

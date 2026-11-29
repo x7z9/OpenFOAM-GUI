@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Test / lint caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+coverage.xml
+.coverage
+htmlcov/
+
+# PyInstaller
+packaging/build/
+packaging/dist/
+*.spec.bak
+
+# Runtime artifacts
+*.log
+logs/
+.openfoam-gui/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Snapshot-excluded generated content
+node_modules/

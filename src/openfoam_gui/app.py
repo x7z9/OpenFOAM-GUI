@@ -1,0 +1,81 @@
+"""Application entry point."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from openfoam_gui import __version__
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="openfoam-gui",
+        description="Desktop GUI for the OpenFOAM Foundation v14 CFD suite.",
+    )
+    parser.add_argument("--version", action="version", version=f"OpenFOAM GUI {__version__}")
+    parser.add_argument("--self-check", action="store_true",
+                        help="Print environment checks and exit (no GUI).")
+    parser.add_argument("--page", choices=[
+        "environment", "case", "mesh", "models", "validation", "run",
+        "monitor", "post", "settings",
+    ], help="Open directly on a workflow page.")
+    return parser
+
+
+def run_self_check() -> int:
+    """Headless integrity check: imports, detection, templates, validator."""
+    import tempfile
+
+    print(f"OpenFOAM GUI {__version__} — self check")
+    print(f"  platform        : {sys.platform}")
+    from openfoam_gui.core.platform_info import host_platform
+
+    host = host_platform()
+    print(f"  host            : {host.kind} ({host.detail})")
+    from openfoam_gui.core.openfoam import TargetEnvironment, detect
+
+    try:
+        report = detect(TargetEnvironment(host.kind if host.kind in ("linux", "wsl") else "linux"),
+                        timeout_s=20.0)
+        print(f"  foundation v14  : {'OK' if report.v14_ok else 'not detected'}")
+        for issue in report.issues:
+            print(f"    - {issue}")
+    except Exception as exc:  # detection must never hang the self-check
+        print(f"  foundation v14  : probe failed ({exc})")
+
+    from openfoam_gui.casegen.generator import generate_case
+    from openfoam_gui.casegen.spec import CaseConfig
+    from openfoam_gui.casegen.validator import validate_case
+
+    with tempfile.TemporaryDirectory(prefix="openfoam-gui-selfcheck-") as tmp:
+        generated = generate_case(CaseConfig(name="selfcheck"), tmp)
+        report_v = validate_case(generated.root)
+        print(f"  template case   : generated ({len(generated.files)} files), "
+              f"validation: {report_v.verdict}")
+        return 0 if report_v.ok else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.self_check:
+        return run_self_check()
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication(sys.argv if argv is None else [sys.argv[0], *argv])
+    app.setApplicationName("openfoam-gui")
+    app.setApplicationDisplayName("OpenFOAM GUI")
+    app.setOrganizationName("OpenFOAM GUI contributors")
+    app.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps)
+
+    from openfoam_gui.ui.main_window import MainWindow
+
+    window = MainWindow()
+    if args.page:
+        window.navigate_to(args.page)
+    window.show()
+    return app.exec()

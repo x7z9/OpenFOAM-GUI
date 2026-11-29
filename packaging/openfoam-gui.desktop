@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenFOAM GUI
+GenericName=CFD Case Manager (OpenFOAM Foundation v14)
+Comment=Create, validate, run, monitor and post-process OpenFOAM Foundation v14 cases
+Exec=openfoam-gui
+Icon=openfoam-gui
+Terminal=false
+Categories=Science;Engineering;Simulation;
+Keywords=CFD;OpenFOAM;simulation;fluid;
+StartupWMClass=openfoam-gui

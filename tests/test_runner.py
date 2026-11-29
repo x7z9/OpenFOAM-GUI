@@ -1,0 +1,60 @@
+"""Runner: timeout enforcement and cooperative cancellation (real processes)."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from openfoam_gui.core.runner import JobOptions, ProcessJob, run_quiet
+
+
+def test_quiet_success():
+    result = run_quiet(["bash", "-c", "echo hello"], timeout_s=10.0)
+    assert result.returncode == 0
+    assert "hello" in result.stdout
+    assert not result.timed_out
+    assert result.succeeded
+
+
+def test_quiet_nonzero_exit_is_not_success():
+    result = run_quiet(["bash", "-c", "exit 3"], timeout_s=10.0)
+    assert result.returncode == 3
+    assert not result.succeeded
+
+
+def test_timeout_kills_long_process():
+    started = time.monotonic()
+    result = run_quiet(["bash", "-c", "sleep 30"], timeout_s=0.5)
+    elapsed = time.monotonic() - started
+    assert result.timed_out
+    assert not result.succeeded
+    assert elapsed < 10.0  # must not wait for the sleep to finish
+
+
+def test_stderr_is_captured():
+    result = run_quiet(["bash", "-c", "echo oops >&2"], timeout_s=10.0)
+    assert "oops" in result.stderr
+
+
+def test_cancel_terminates_process():
+    lines: list[str] = []
+    job = ProcessJob(["bash", "-c", "echo ready; sleep 30"],
+                     JobOptions(timeout_s=30.0),
+                     on_line=lambda line, stream: lines.append(line))
+    job.start()
+    # wait for the child to actually print before cancelling
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline and not lines:
+        time.sleep(0.05)
+    job.cancel(grace_s=1.0)
+    job.wait(timeout=10.0)
+    result = job.result()
+    assert result.cancelled
+    assert not result.succeeded
+
+
+@pytest.mark.parametrize("bad", [[]])
+def test_empty_argv_rejected(bad):
+    with pytest.raises(ValueError):
+        ProcessJob(bad)

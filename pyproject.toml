@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openfoam-gui"
+version = "1.0.0"
+description = "Production desktop GUI for the OpenFOAM Foundation v14 CFD suite (native Linux, or Windows via WSL2 + Ubuntu)"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "OpenFOAM GUI contributors" }]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+keywords = ["CFD", "OpenFOAM", "simulation", "GUI", "fluid dynamics"]
+dependencies = [
+    "PySide6>=6.6,<7",
+    "matplotlib>=3.8,<4",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-qt>=4.4",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+openfoam-gui = "openfoam_gui.app:main"
+
+[project.gui-scripts]
+openfoam-gui-gui = "openfoam_gui.app:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "S"]
+ignore = [
+    # subprocess usage is intentional and audited; shell=False everywhere
+    "S603", "S607",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "E501"]  # asserts are how tests express expectations
+"src/openfoam_gui/casegen/templates.py" = ["E501"]  # dictionary templates mirror OpenFOAM syntax
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
