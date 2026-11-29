@@ -33,7 +33,27 @@ Grab the latest build from [**Releases**](https://github.com/x7z9/OpenFOAM-GUI/r
 `SHA256SUMS.txt` covers every asset. Binaries are unsigned — Windows SmartScreen will
 warn on first launch (More info → Run anyway).
 
-### About the SmartScreen / "executable file" warnings on Windows
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by SignPath Foundation.
+
+- **What gets signed**: the Windows executables published in GitHub Releases —
+  `OpenFOAM-GUI-<v>-windows-x64.exe`, `OpenFOAM-GUI-<v>-windows-x64.msi`, and the
+  executables inside `OpenFOAM-GUI-<v>-windows-x64.zip`. Only artifacts built by
+  GitHub Actions from a tagged commit (`.github/workflows/release.yml`) are
+  submitted for signing; every artifact is antivirus-scanned in CI before publication.
+- **Roles** (single-maintainer project): author/maintainer — Yadagiri (`@Yadagiri`);
+  reviewer — Yadagiri; approver — Yadagiri. The maintainer's GitHub account is protected
+  by MFA. Changes from non-committers are reviewed before merge. This policy changes
+  only through a reviewed commit to this repository.
+- **Privacy**: OpenFOAM GUI contains no network code of any kind and sends no data
+  anywhere — no telemetry, no analytics, no crash reporting. OpenFOAM runs locally
+  (natively on Linux; inside WSL2 on Windows). There is nothing to opt out of.
+- **Security reporting**: open an issue at
+  <https://github.com/x7z9/OpenFOAM-GUI/issues>. For sensitive reports, use the
+  maintainer's email address listed on the GitHub profile.
+
+## About the SmartScreen / "executable file" warnings on Windows
 
 The warnings mean **the binaries are not code-signed yet** — they are not a virus
 detection. The app itself is clean: no network code, no `eval`/`exec`, argv-based
