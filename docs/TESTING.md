@@ -13,7 +13,8 @@ check was not run, that is stated explicitly rather than implied.
 | Unit: validator | `pytest tests/test_validator.py` | known-good passes; sabotage of each check class is caught (patches, 2-D empty, pressure anchor, numerics) | PASS |
 | Unit: parsers | `pytest tests/test_parsers.py` | solver log steps/residuals/Courant, checkMesh OK/bad, force .dat formats, `bc_edit` round-trip + backups | PASS |
 | Unit: runner | `pytest tests/test_runner.py` | timeout kills process, cancel terminates, non-zero rc reported, empty argv rejected | PASS |
-| UI: offscreen smoke | `pytest tests/test_ui_smoke.py` | all 9 pages construct + navigate; honest env report; case→validation flow | PASS |
+| Unit: reports/predict/ai/toolcheck probes | `pytest tests/test_reports_predict_ai.py` | dataset build + CSV/HTML export on synthetic runs; ridge train/save/load/predict round-trip (numpy path) + refusal under 10 runs; AI key storage (0600, round-trip, corrupt-file inert), provider payload shapes (mocked transport); probe-output parsing; venv layout | PASS |
+| UI: offscreen smoke | `pytest tests/test_ui_smoke.py` | all 13 pages construct + navigate (Environment … Post-processing + Tool Check, Data & Reports, Predict (ML), AI Lab + Settings); honest env report; case→validation flow | PASS in CI (Qt libs installed); SKIPS on hosts without libGL — this Debian sandbox included |
 | UI: wizard end-to-end (offscreen) | manual run, see below | case created via the wizard UI; navigation switches to Mesh page; Models page loads 15 BC rows for the cavity template; BC Apply rewrites only changed fields + `.bak`; numerics Apply regenerates the 5 model files with timestamped backups | PASS |
 | UI: mesh/checkMesh handlers | manual run (synthetic checkMesh output) | OK verdict tiles (cells/non-orthogonality/skew), FAILED verdict on 75° non-orthogonality, `ctx.mesh_quality` propagated; blockMeshDict preview loads; snappyHexMeshDict refused without ack, written correctly with it | PASS |
 | UI: run pre-flight refusal | manual run | Start with no mesh → danger banner, **no process spawned**; override checkbox required | PASS |
@@ -25,8 +26,14 @@ Manual offscreen flows were executed with `LD_LIBRARY_PATH=<stub-dir> QT_QPA_PLA
 | Packaging | `pip install -e .` + `python -m openfoam_gui --self-check` | editable install, console script, headless check | PASS |
 | CI | `.github/workflows/ci.yml` | lint; unit matrix py3.10–3.12 on Ubuntu (offscreen); windows-unit on windows-latest (offscreen); integration-v14 on Ubuntu 24.04 with real `openfoam14` | **GREEN on this branch** — all 6 jobs pass (PR run 46246564387 on `adb9025`). Note: the Foundation apt CDN (`dl.openfoam.org`) is occasionally flaky — the job uses bounded retries; it once failed at the apt step with exit 100 and passed on re-run |
 
-Latest local run: `77 passed, 2 skipped` (the 2 skips are the v14 integration
-tests, with the explicit reason printed by pytest). Headless check output:
+Latest local run (2026-11-29, v1.2.0 branch): `102 passed, 3 skipped`
+(2 skips are the v14 integration tests; the third is the offscreen UI smoke module,
+which needs libGL/EGL/xkbcommon/dbus system libraries that this offline Debian sandbox
+cannot install — the suite runs it for real in CI, which installs those packages. A
+hand-built stub `libGL.so.1`/`libEGL.so.1`/`libxkbcommon.so.0`/`libdbus-1.so.3` gets Qt
+to import, but Debian 12's hardened glibc refuses the stubbed-dbus version binding, so
+the GUI could not be booted locally; CI is the source of truth for the UI smoke test.)
+Headless check output:
 
 ```
 $ python -m openfoam_gui --self-check

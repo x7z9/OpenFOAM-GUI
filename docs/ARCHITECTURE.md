@@ -156,3 +156,36 @@ log contains iterations, postProcessing exists — not from "the user clicked".
   CI's `integration-v14` job is the source of truth for solver behaviour.
 - ParaView launch is fire-and-forget detached; no status UI beyond the banner.
 - No auto-update, no telemetry (`check_updates` is stored but always false).
+
+## 9. v1.2.0 additions (tools & install, reports, ML prediction, AI chat)
+
+Four new sidebar pages under a TOOLS section; the 8-step workflow is unchanged.
+
+- **Tool Check & Install** (`ui/pages/tools.py`, `core/toolcheck.py`, `core/venv.py`):
+  a single probe script per target enumerates every tool the workflow can use
+  (OpenFOAM binaries, gmsh, gnuplot, dpkg-checked build deps). Installs are
+  one-click only: apt via `pkexec`/`sudo -n`/`wsl.exe -u root`, PyPI into the
+  workspace venv only. The venv (`<workspace>/.venv`) is created on first
+  install; packages never touch system Python. `apt_plan` is the single place
+  that decides how elevation happens per target.
+- **Data & Reports** (`ui/pages/reports.py`, `core/reports.py`): CSV per run, a
+  self-contained HTML report (matplotlib → base64 PNGs), and an ML dataset
+  builder (`dataset-runs.csv`, `dataset-series.csv` under `<workspace>/.ml/`).
+  Everything derives from `<case>/logs/*.log` as parsed by
+  `casegen/logparse.py`; missing logs report missing, never fabricate.
+- **Predict** (`ui/pages/predict.py`, `core/predict.py`): ridge regression
+  (scikit-learn if importable, else closed-form NumPy ridge) over features from
+  the first `EARLY_STEPS=5` time levels. Models are JSON, mean-imputed
+  column-wise, re-imputed at predict time, with a 20 % holdout metric. Saved
+  under `<workspace>/.ml/model-<target>.json`. Refuses to train under 10 runs.
+- **AI Lab** (`ui/pages/ai.py`, `core/ai.py`): opt-in chat against any
+  OpenAI-compatible endpoint (or Anthropic's native Messages API). Secrets live
+  only in `<config-dir>/ai_secrets.json` (0600, atomic replace), never in
+  settings; Send-triggered only; the system prompt is v14-specialist; case
+  context is attached only under the explicit checkbox. With no key configured
+  the page is inert and the app makes no network calls.
+
+Cross-cutting: `pytest tests/test_reports_predict_ai.py` covers the
+non-Qt logic of the above (dataset building, train/load/predict round-trip,
+key storage permissions, payload shapes against a mocked transport, probe
+parsing). Qt-dependent construction/navigation is the CI smoke test's job.

@@ -10,8 +10,12 @@ of a public issue.
 
 OpenFOAM GUI is a desktop application for **OpenFOAM Foundation v14** cases. It:
 
-- contains **no network code** — it does not collect, transmit, or phone home
-  any data; there is no telemetry of any kind;
+- contains **no telemetry and no hidden network code** — the only network
+  component is the **optional, off-by-default AI Lab** (`ui/pages/ai.py` +
+  `core/ai.py`): it contacts only the provider you configure, only when you
+  press Send, with your own API key (stored `0600` in
+  `<config-dir>/ai_secrets.json`, never in settings or this repository).
+  Without a key it makes zero network requests of any kind;
 - runs OpenFOAM **locally** (natively on Linux; inside WSL2 on Windows);
 - executes external tools via argv vectors with validated inputs
   (`src/openfoam_gui/core/commands.py`) — never through a shell;

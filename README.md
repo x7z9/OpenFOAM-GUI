@@ -18,13 +18,15 @@ Grab the latest build from [**Releases**](https://github.com/x7z9/OpenFOAM-GUI/r
 
 **Windows 10/11 (x64)** — OpenFOAM itself runs inside WSL2 + Ubuntu. The app detects
 the Foundation `openfoam14` package on first start and **installs it automatically** into your
-default WSL2 Ubuntu (via `wsl.exe -u root`, no password needed). No WSL2 Ubuntu yet? The app
-tells you the one-time command to run (`wsl --install -d Ubuntu-24.04`, one reboot), and
-finishes the OpenFOAM setup automatically on next start.
+default WSL2 Ubuntu (via `wsl.exe -u root`, no password needed). No WSL2 Ubuntu on this
+machine? The app now **installs WSL2 + Ubuntu 24.04 for you** — one button, elevated (UAC)
+through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and configured automatically
+(usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
+run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
-- `OpenFOAM-GUI-1.1.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.1.0-windows-x64.exe` — single-file portable, no install
-- `OpenFOAM-GUI-1.1.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.2.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.2.0-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.2.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is installed **automatically**.
 The `.deb` postinst adds the official Foundation repository
@@ -35,8 +37,8 @@ finished for you — no manual install. Opt out with `AUTO_INSTALL_OPENFOAM=0` i
 `/etc/default/openfoam-gui`, or toggle it off in **Settings → Automatically install OpenFOAM
 Foundation v14**. OpenFOAM is not redistributed inside this package.
 
-- `sudo dpkg -i openfoam-gui_1.1.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.1.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.2.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.2.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 Full log of the automatic install: `/var/log/openfoam-gui-provision.log`.
@@ -57,9 +59,11 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
   reviewer — Yadagiri; approver — Yadagiri. The maintainer's GitHub account is protected
   by MFA. Changes from non-committers are reviewed before merge. This policy changes
   only through a reviewed commit to this repository.
-- **Privacy**: OpenFOAM GUI contains no network code of any kind and sends no data
-  anywhere — no telemetry, no analytics, no crash reporting. OpenFOAM runs locally
-  (natively on Linux; inside WSL2 on Windows). There is nothing to opt out of.
+- **Privacy**: OpenFOAM GUI has no telemetry, no analytics and no crash reporting, and
+  performs no network traffic except from the **optional, off-by-default AI Lab**, which
+  contacts only the provider you configure, only when you press Send, and only with your
+  API key. Your key is stored owner-only in `<config-dir>/ai_secrets.json`. OpenFOAM
+  itself runs entirely locally (natively on Linux; inside WSL2 on Windows).
 - **Security reporting**: open an issue at
   <https://github.com/x7z9/OpenFOAM-GUI/issues>. For sensitive reports, use the
   maintainer's email address listed on the GitHub profile.
@@ -67,7 +71,8 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 ## About the SmartScreen / "executable file" warnings on Windows
 
 The warnings mean **the binaries are not code-signed yet** — they are not a virus
-detection. The app itself is clean: no network code, no `eval`/`exec`, argv-based
+detection. The app itself is clean: no telemetry and no hidden network calls (the only network
+use is the optional AI Lab you must configure yourself), no `eval`/`exec`, argv-based
 subprocess handling, dependencies limited to PySide6/matplotlib/numpy, and every
 release build is scanned by ClamAV (Linux artifacts) and Microsoft Defender
 (Windows build) in CI. The fix is an Authenticode certificate; the release
@@ -116,7 +121,36 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   coefficients, cumulative continuity error — parsed incrementally from the
   solver log and `postProcessing/`; PNG/CSV export.
 - **Post-processing** — results inventory (time dirs, function objects, tail-
-  averaged Cd/Cl), CSV export, one-click ParaView launch, FEA/FSI guidance.
+  averaged Cd/Cl), CSV export, one-click ParaView launch, FEA/FSI guidance,
+  and a jump to the reports page below.
+- **Tool Check & Install** — probes every tool the workflow can use (OpenFOAM
+  programs: blockMesh, snappyHexMesh, checkMesh, foamRun, decomposePar, foamToVTK,
+  paraFoam, ParaView, mpirun; external: gmsh, gnuplot; build deps for compiling
+  from source: g++, cmake, flex, bison, MPI, Scotch, METIS, CGAL, FFTW) and
+  installs the missing ones with one click (official apt packages, elevated via
+  pkexec/sudo/WSL-root; never anything else).
+- **Data & Reports** — CSV per run (residuals + forces + runtime), a
+  self-contained HTML report for sharing, a dataset CSV of all your runs for
+  ML, and `foamToVTK` conversion for ParaView. Everything lands under
+  `<case>/reports/` or `<workspace>/.ml/` — all files, no fabricated numbers.
+- **Python environment** — the ML/analysis packages (numpy, matplotlib, pandas,
+  scikit-learn, scipy, pyvista) live in an **isolated venv** inside your
+  workspace (`<workspace>/.venv`), installed with one click from the Tool Check
+  page; your system Python is never touched.
+- **Predict (machine learning)** — train small regression models **on your own
+  completed runs** (scikit-learn, or a NumPy ridge fallback) to predict final
+  residuals or runtime from the first 5 time levels + case settings; JSON model
+  files under `<workspace>/.ml/`. Honest about holdout R²/MAE; refuses to train
+  with fewer than 10 runs. See [docs/ML-MODELS.md](docs/ML-MODELS.md) for the
+  pretrained-model landscape (NVIDIA PhysicsNeMo-CFD/DoMINO, The Well, DeepCFD)
+  and why none of them is a bundled drop-in.
+- **AI Lab** — optional CFD chat assistant (bring your own API key: OpenAI,
+  Anthropic Claude, Groq, OpenRouter, Mistral, Gemini, DeepSeek, Ollama locally,
+  or a custom OpenAI-compatible endpoint; your key is stored in
+  `<config-dir>/ai_secrets.json` with 0600 permissions, never in settings,
+  never committed). Off by default; no key → no network traffic. This is the
+  only network-enabled part of the application and sends data only when you
+  press Send.
 - **Settings** — workspace location, default cores, timeouts, log policy,
   automatic OpenFOAM v14 provisioning toggle; corrupt settings self-heal
   (backed up, reset to defaults).
@@ -139,6 +173,8 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   Native Windows solvers do not exist for the Foundation's OpenFOAM; this
   application does not pretend otherwise.
 - **Python ≥ 3.10**, PySide6, matplotlib, numpy (installed automatically).
+  The analysis/ML extras (pandas, scikit-learn, scipy, pyvista) install into the
+  isolated workspace venv from the Tool Check page — they never touch system Python.
 
 ## Install & run (from source)
 

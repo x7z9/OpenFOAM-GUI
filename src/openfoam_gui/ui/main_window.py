@@ -18,19 +18,23 @@ from PySide6.QtWidgets import (
 from openfoam_gui import __version__
 from openfoam_gui.ui.context import AppContext
 from openfoam_gui.ui.icons import icon
+from openfoam_gui.ui.pages.ai import AILabPage
 from openfoam_gui.ui.pages.case_setup import CaseSetupPage
 from openfoam_gui.ui.pages.environment import EnvironmentPage
 from openfoam_gui.ui.pages.mesh import MeshPage
 from openfoam_gui.ui.pages.models import ModelsPage
 from openfoam_gui.ui.pages.monitor import MonitorPage
 from openfoam_gui.ui.pages.post import PostPage
+from openfoam_gui.ui.pages.predict import PredictPage
+from openfoam_gui.ui.pages.reports import ReportsPage
 from openfoam_gui.ui.pages.run import RunPage
 from openfoam_gui.ui.pages.settings import SettingsPage
+from openfoam_gui.ui.pages.tools import ToolCheckPage
 from openfoam_gui.ui.pages.validation import ValidationPage
 from openfoam_gui.ui.theme import APP_STYLE
-from openfoam_gui.ui.widgets.step_nav import STEPS, StepNav
+from openfoam_gui.ui.widgets.step_nav import EXTRA_TOOLS, STEPS, StepNav
 
-PAGE_ORDER = [key for key, _, _ in STEPS] + ["settings"]
+PAGE_ORDER = [key for key, _, _ in STEPS] + [key for key, _ in EXTRA_TOOLS] + ["settings"]
 
 PAGE_TITLES = {
     "environment": "Environment & Runtime",
@@ -41,6 +45,10 @@ PAGE_TITLES = {
     "run": "Run",
     "monitor": "Monitor",
     "post": "Post-processing & Export",
+    "tools": "Tool Check & Install",
+    "reports": "Data & Reports",
+    "predict": "Predict (Machine Learning)",
+    "ai": "AI Lab — CFD chat",
     "settings": "Settings",
 }
 
@@ -80,6 +88,10 @@ class MainWindow(QMainWindow):
             "run": RunPage(self.ctx),
             "monitor": MonitorPage(self.ctx),
             "post": PostPage(self.ctx),
+            "tools": ToolCheckPage(self.ctx),
+            "reports": ReportsPage(self.ctx),
+            "predict": PredictPage(self.ctx),
+            "ai": AILabPage(self.ctx),
             "settings": SettingsPage(self.ctx),
         }
         for key in PAGE_ORDER:
@@ -189,7 +201,8 @@ class MainWindow(QMainWindow):
         nav_menu = self.menuBar().addMenu("&Workflow")
         for i, key in enumerate(PAGE_ORDER):
             action = QAction(PAGE_TITLES[key], self)
-            action.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))
+            if i < 9:  # Ctrl+1 … Ctrl+9 (no Ctrl+10 keys exist)
+                action.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))
             action.triggered.connect(lambda _=False, k=key: self.navigate_to(k))
             nav_menu.addAction(action)
 

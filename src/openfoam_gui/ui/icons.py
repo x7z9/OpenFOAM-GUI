@@ -154,6 +154,57 @@ def _draw_settings(p, path, s):
     _poly(p, path)
 
 
+def _draw_tools(p, path, s):
+    # wrench: open-end crescent + handle (painterly outline)
+    path.addEllipse(s * 0.16, s * 0.16, s * 0.36, s * 0.36)
+    path.moveTo(s * 0.42, s * 0.42)
+    path.lineTo(s * 0.80, s * 0.80)
+    path.moveTo(s * 0.62, s * 0.84)
+    path.lineTo(s * 0.84, s * 0.62)
+    _poly(p, path)
+
+
+def _draw_reports(p, path, s):
+    # page with a bar chart inside
+    path.addRoundedRect(s * 0.18, s * 0.10, s * 0.64, s * 0.80, 2.5, 2.5)
+    path.moveTo(s * 0.30, s * 0.62)
+    path.lineTo(s * 0.30, s * 0.46)
+    path.moveTo(s * 0.45, s * 0.62)
+    path.lineTo(s * 0.45, s * 0.52)
+    path.moveTo(s * 0.60, s * 0.62)
+    path.lineTo(s * 0.60, s * 0.36)
+    path.moveTo(s * 0.75, s * 0.62)
+    path.lineTo(s * 0.75, s * 0.28)
+    _poly(p, path)
+
+
+def _draw_predict(p, path, s):
+    # trend line rising with two points
+    path.moveTo(s * 0.14, s * 0.78)
+    path.lineTo(s * 0.36, s * 0.55)
+    path.lineTo(s * 0.54, s * 0.66)
+    path.lineTo(s * 0.84, s * 0.26)
+    path.moveTo(s * 0.66, s * 0.24)
+    path.lineTo(s * 0.86, s * 0.24)
+    path.lineTo(s * 0.86, s * 0.44)
+    _poly(p, path)
+
+
+def _draw_ai(p, path, s):
+    # spark inside a rounded square — "agent"
+    path.addRoundedRect(s * 0.16, s * 0.16, s * 0.68, s * 0.68, 4.0, 4.0)
+    c = s * 0.5
+    path.moveTo(c, s * 0.28)
+    path.lineTo(c, s * 0.44)
+    path.moveTo(c, s * 0.56)
+    path.lineTo(c, s * 0.72)
+    path.moveTo(s * 0.28, c)
+    path.lineTo(s * 0.44, c)
+    path.moveTo(s * 0.56, c)
+    path.lineTo(s * 0.72, c)
+    _poly(p, path)
+
+
 def _draw_logo(p, path, s):
     # hexagonal foam cell cluster with wave
     import math
@@ -186,6 +237,10 @@ ICON_BUILDERS = {
     "monitor": _draw_monitor,
     "post": _draw_post,
     "settings": _draw_settings,
+    "tools": _draw_tools,
+    "reports": _draw_reports,
+    "predict": _draw_predict,
+    "ai": _draw_ai,
     "logo": _draw_logo,
 }
 

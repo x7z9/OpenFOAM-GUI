@@ -176,3 +176,51 @@ __all__ = [
     "provision_plan",
     "provision_script",
 ]
+
+
+# ------------------------------------------------------------- Windows / WSL
+WSL_SETUP_DISTRO = "Ubuntu-24.04"
+
+
+def wsl_install_plan() -> tuple[bool, str, list[str] | None]:
+    """Plan an *elevated* install of WSL2 + Ubuntu 24.04 on Windows.
+
+    Everything the Foundation's Windows route needs gets installed by the
+    elevated installer itself: the WSL feature, the Virtual Machine Platform,
+    the WSL2 kernel and the Ubuntu-24.04 distro — no manual downloads.
+
+    Returns (supported, explanation, argv|None). The elevated process opens
+    its own console; this app cannot read its progress. A reboot is usually
+    required; on the next start, OpenFOAM is provisioned automatically.
+    """
+    import sys
+    if not sys.platform.startswith(("win", "cygwin", "msys")):
+        return False, "Not a Windows host — WSL is only needed on Windows.", None
+    ps = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not ps:
+        return False, "PowerShell was not found on PATH.", None
+    # Start-Process -Verb RunAs raises the UAC consent dialog (elevation).
+    # wsl.exe --install -d Ubuntu-24.04 performs the full setup itself.
+    command = (
+        "Start-Process -FilePath 'wsl.exe' -Verb RunAs -Wait -ArgumentList "
+        "'--install','-d','Ubuntu-24.04','--no-launch'"
+    )
+    return True, (
+        "A UAC prompt will ask for administrator approval. The elevated installer then "
+        "enables WSL2 + Virtual Machine Platform, installs the WSL2 kernel and Ubuntu 24.04. "
+        "A reboot is usually required; open this app again afterwards and OpenFOAM 14 "
+        "installs automatically."
+    ), [ps, "-NoProfile", "-NonInteractive", "-Command", command]
+
+
+def windows_wsl_missing() -> bool:
+    """True on Windows when no WSL2 Ubuntu (or any WSL2 distro) exists."""
+    import sys
+    if not sys.platform.startswith(("win", "cygwin", "msys")):
+        return False
+    if not shutil.which("wsl.exe") and not shutil.which("wsl"):
+        return True
+    from openfoam_gui.core.wsl import list_distros
+
+    distros, _error = list_distros(timeout=15.0)
+    return not any(d.is_wsl2 for d in distros)

@@ -18,6 +18,14 @@ STEPS: list[tuple[str, str, str]] = [
     ("post", "8", "Post-processing"),
 ]
 
+# Non-workflow pages shown below the numbered steps (no completion badges).
+EXTRA_TOOLS: list[tuple[str, str]] = [
+    ("tools", "Tool Check"),
+    ("reports", "Data && Reports"),
+    ("predict", "Predict (ML)"),
+    ("ai", "AI Lab"),
+]
+
 TOOLTIPS = {
     "environment": "Detect, install and verify OpenFOAM Foundation v14",
     "case": "New case wizard or open existing",
@@ -27,6 +35,10 @@ TOOLTIPS = {
     "run": "Serial / parallel foamRun with live console",
     "monitor": "Live residuals, Courant, forces, continuity",
     "post": "Inventory, CSV/PNG export, ParaView",
+    "tools": "Every tool the workflow can use — detect, install, verify",
+    "reports": "CSV per run, dataset CSV for ML, self-contained HTML report, foamToVTK",
+    "predict": "Train on your own runs — predict final residuals / runtime early",
+    "ai": "CFD assistant — bring your own API key (OpenAI, Claude, Groq, …) or Ollama",
 }
 
 class StepNav(QFrame):
@@ -54,12 +66,32 @@ class StepNav(QFrame):
         for key, number, title in STEPS:
             self._add_step(layout, key, number, title)
 
+        layout.addSpacing(8)
+        caption2 = QLabel("TOOLS")
+        caption2.setObjectName("navCaption")
+        layout.addWidget(caption2)
+        for key, title in EXTRA_TOOLS:
+            self._add_tool(layout, key, title)
+
         layout.addStretch(1)
         layout.addSpacing(8)
 
         footer = QLabel("OpenFOAM Foundation\nv14 · MIT licensed")
         footer.setStyleSheet("font-size: 10px; color:#94a3b8; padding: 0 14px;")
         layout.addWidget(footer)
+
+    def _add_tool(self, layout, key: str, title: str) -> None:
+        button = QPushButton()
+        button.setObjectName("navItem")
+        button.setCheckable(True)
+        button.setCursor(self.cursor())
+        button.setToolTip(TOOLTIPS[key])
+        button.setIcon(icon(key, "#334155", 18))
+        button.setText(f"  {title}")
+        button.clicked.connect(lambda _=False, k=key: self.navigated.emit(k))
+        self.group.addButton(button)
+        layout.addWidget(button)
+        self._buttons[key] = button
 
     def _add_step(self, layout, key: str, number: str, title: str) -> None:
         button = QPushButton()
@@ -84,10 +116,12 @@ class StepNav(QFrame):
         self._refresh_icons()
 
     def _refresh_icons(self) -> None:
+        steps_by_key = {s[0]: s for s in STEPS}
         for key, button in self._buttons.items():
+            if key not in steps_by_key:
+                continue  # tool buttons carry no completion badge
             state = self._states.get(key, "pending")
             mark = " ✓" if state == "done" else ""
-            steps_by_key = {s[0]: s for s in STEPS}
             number = steps_by_key[key][1]
             title = steps_by_key[key][2]
             button.setText(f"  {number}.  {title}{mark}")
