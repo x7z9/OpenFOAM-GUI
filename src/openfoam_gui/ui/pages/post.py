@@ -123,7 +123,7 @@ class PostPage(QScrollArea):
         self.coeffs_csv_btn = QPushButton("Export force coefficients CSV…")
         self.coeffs_csv_btn.clicked.connect(self._export_coeffs_csv)
         for widget in (self.paraview_btn, self.open_folder_btn,
-                       self.residuals_csv_btn, self.coeffs_csv_btn):
+                       self.residuals_csv_btn, self.coeffs_csv_btn, self.reports_btn):
             export_row.addWidget(widget)
         export_row.addStretch(1)
         export_card.add_layout(export_row)

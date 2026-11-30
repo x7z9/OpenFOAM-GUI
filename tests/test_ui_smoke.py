@@ -32,12 +32,16 @@ def window():
 
 def test_main_window_constructs_and_shows(window):
     assert window.windowTitle().startswith("OpenFOAM GUI")
-    assert window.stack.count() == 9
+    assert window.stack.count() == len(window.pages)
+    for key in ("environment", "case", "mesh", "models", "validation", "run",
+                "monitor", "post", "tools", "reports", "predict", "ai", "settings"):
+        assert key in window.pages
 
 
 @pytest.mark.parametrize(
     "page",
-    ["environment", "case", "mesh", "models", "validation", "run", "monitor", "post", "settings"],
+    ["environment", "case", "mesh", "models", "validation", "run", "monitor", "post",
+     "tools", "reports", "predict", "ai", "settings"],
 )
 def test_navigate_to_every_page(window, page):
     window.navigate_to(page)

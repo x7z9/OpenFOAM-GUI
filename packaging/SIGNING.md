@@ -24,8 +24,9 @@ your security settings — we don't do that.
 ## What was checked (v1.0.1)
 
 - **Source audit** — the entire codebase was audited: no `eval`/`exec`,
-  no `shell=True`, no outbound network code anywhere (the app cannot phone
-  home), subprocess usage is argv-based with validation
+  no `shell=True`, no telemetry and no hidden network code anywhere (the
+  only network component is the optional AI Lab, off by default and inert
+  without a key), subprocess usage is argv-based with validation
   (`core/commands.py`), dependencies limited to well-known packages
   (PySide6, matplotlib, numpy).
 - **CI antivirus gates** — every release build is now scanned in CI:
@@ -50,7 +51,8 @@ Prerequisites — all already in place in this repo (verified 2026-11-29):
 - Binaries built from source in CI by GitHub Actions from the tagged commit.
 - This repository now carries the **Code signing policy** (see the README section of
   the same name): artifacts covered, CI build origin, roles (single-maintainer
-  roles disclosed), and a privacy statement (no network code; no data collection).
+  roles disclosed), and a privacy statement (no telemetry; no hidden network code —
+  the optional AI Lab is the only network component, off by default).
 - `SECURITY.md` is present.
 
 What only the repository owner can do:

@@ -162,7 +162,7 @@ class LogParser:
                 self._current.continuity_global = float(match.group("global"))
                 self._current.continuity_cumulative = float(match.group("cumulative"))
                 return
-            match = _FORCE_COEFF_RE.match(line)
+            match = _FORCE_COEFF_RE.search(line)
             if match:
                 self._current.force_coeffs[match.group(1)] = float(match.group(2))
                 return

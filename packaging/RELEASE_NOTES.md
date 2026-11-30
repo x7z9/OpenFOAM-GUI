@@ -1,3 +1,74 @@
+## OpenFOAM GUI v1.2.0 — Tool Check, Data & Reports, Predict (ML), AI Lab, one-shot Windows setup
+
+**Native Linux, and Windows via WSL2 + Ubuntu — and on a fresh Windows machine the app now bootstraps WSL2 itself.**
+
+### What changed since v1.1.0
+
+- **One-shot Windows setup (item 2).** If no WSL2 Ubuntu exists, the Environment page shows
+  **"Install WSL2 + Ubuntu 24.04 automatically"** — one click, elevated via UAC, running the
+  official `wsl.exe --install -d Ubuntu-24.04`. The elevated installer enables WSL2 +
+  Virtual Machine Platform, installs the WSL2 kernel and the distro; the app drives
+  OpenFOAM's own install automatically on the next start (one reboot usually required).
+  Nothing downloads manually, ever.
+- **Tool Check & Install page (items 3–5, 7).** Probes every tool the workflow can use on
+  the same target the app uses (native Linux or the selected WSL2 Ubuntu): OpenFOAM
+  programs (blockMesh, snappyHexMesh, checkMesh, foamRun, decomposePar, reconstructPar,
+  foamToVTK, paraFoam, ParaView, mpirun/OpenMPI), external tools (gmsh, gnuplot), build
+  dependencies for compiling from source (g++/build-essential, cmake, flex, bison,
+  libopenmpi-dev, libscotch-dev, libmetis-dev, libcgal-dev, libfftw3-dev, zlib1g-dev),
+  and the isolated Python environment. Missing pieces install with one click via
+  pkexec/sudo (`sudo -n`) or `wsl.exe -u root` (no password on Windows).
+  Only official Ubuntu packages — no PPAs, no random tarballs.
+- **Isolated Python environment (item 7).** numpy, matplotlib, pandas, scikit-learn,
+  scipy and pyvista install into `<workspace>/.venv` — never your system Python —
+  created and installed with one click from the Tool Check page.
+- **Data & Reports page (item 6).** CSV per run (residuals + force coefficients + runtime),
+  a **self-contained HTML report** (one file, images embedded — share with anyone),
+  **dataset CSV** for ML (`dataset-runs.csv` one row per run, `dataset-series.csv` long
+  per-time-level format, under `<workspace>/.ml/`), and **foamToVTK** (VTK export for
+  ParaView). Numbers, never fabricated — everything comes from your logs.
+- **Predict (machine learning) page (items 8–9).** Trains ridge-regression models
+  **on your own completed runs** (scikit-learn, or a NumPy ridge fallback; JSON models
+  under `<workspace>/.ml/`). Features = residuals at the first 5 time levels + early max
+  Courant + mesh cells when the logs record them. Targets: execution time, time levels,
+  final residual of each field. 20% holdout reported honestly; refuses to train with
+  fewer than 10 runs. v1.2 ships no bundled pretrained models — none exist that automate
+  arbitrary v14 cases; see `docs/ML-MODELS.md` for the full survey (NVIDIA
+  PhysicsNeMo-CFD/DoMINO, The Well, DeepCFD) and why.
+- **AI Lab (item 12).** Optional chat assistant for CFD/OpenFOAM Foundation v14 — bring
+  your own API key (OpenAI, Anthropic Claude, Groq, OpenRouter, Mistral, Gemini,
+  DeepSeek, Ollama locally, or any custom OpenAI-compatible endpoint) or run fully local
+  with Ollama (no key). v14-specialist system prompt. Your key is stored owner-only
+  (0600) in `<config-dir>/ai_secrets.json` — never in settings.json, never committed.
+  Off by default; **no key → no network traffic of any kind from the app**. This is the
+  only network-enabled component and it talks only to the provider you configure, only
+  on Send. Privacy note updated in README and SECURITY.md.
+- **Sidebar reorganization.** The workflow steps are unchanged (1–8); the four new pages
+  live under a new **TOOLS** section below them (Tool Check, Data & Reports, Predict (ML),
+  AI Lab). Workflow menu gained the new entries.
+
+### Fixes
+
+- `logparse`: force-coefficient lines with solver prefixes (e.g. `forces::Cd = 0.48`)
+  were never parsed — now matched anywhere in the line.
+- AI Lab: fixed duplicate user messages being sent to providers (user text was appended
+  twice); history bounded at 40 messages; failed sends no longer corrupt history.
+- Tool check: dpkg `un`/`pn`/… status codes now read as "not installed" with the raw
+  status shown (was displayed raw, e.g. `un`).
+
+### Notes for CI / packagers
+
+- Version bump to 1.2.0 (`pyproject.toml`, `openfoam_gui.__version__`).
+- New unit tests: `tests/test_reports_predict_ai.py` (26 tests) — dataset building,
+  training/loading/predict round-trip, secret storage permissions, provider payload
+  shapes with a mocked transport, probe-output parsing, venv layout. Suite:
+  102 passed, 3 skipped (2 v14 integration tests + the offscreen UI smoke when Qt
+  runtime libraries are unavailable on the host).
+- The UI smoke test now covers 13 pages (was 9). Qt-dependent tests run in CI
+  (offscreen) with real system Qt libraries.
+
+---
+
 ## OpenFOAM GUI v1.1.0 — OpenFOAM v14 is now installed for you automatically
 
 **Native Linux, and Windows via WSL2 + Ubuntu.** Create → validate → run → monitor →

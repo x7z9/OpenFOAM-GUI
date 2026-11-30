@@ -95,6 +95,18 @@ class EnvironmentPage(QScrollArea):
                                     "border-radius:8px; padding:10px; font-size:12px;")
         self.wsl_help.setVisible(False)
         host_card.add_widget(self.wsl_help)
+
+        self.wsl_install_button = QPushButton(
+            "Install WSL2 + Ubuntu 24.04 automatically (admin rights, one reboot)")
+        self.wsl_install_button.setObjectName("primary")
+        self.wsl_install_button.setToolTip(
+            "Runs the official 'wsl --install -d Ubuntu-24.04' under elevation (UAC prompt). "
+            "Enables WSL2 + Virtual Machine Platform, installs the kernel and the distro — "
+            "nothing downloads manually. Reopen the app after the reboot: OpenFOAM installs itself."
+        )
+        self.wsl_install_button.clicked.connect(self._start_wsl_install)
+        self.wsl_install_button.setVisible(False)
+        host_card.add_widget(self.wsl_install_button)
         layout.addWidget(host_card)
 
         # ------------------------------------------------------ detection card
@@ -200,6 +212,7 @@ class EnvironmentPage(QScrollArea):
         self._detect_pending = False
         self._auto_provision_attempted = False
         self._auto_provision_job_id: str | None = None
+        self._wsl_install_job_id: str | None = None
         self._populate_distros()
 
     # ------------------------------------------------------------------ logic
@@ -229,9 +242,11 @@ class EnvironmentPage(QScrollArea):
                 # runtime is usable — and auto-provisionable — without clicks.
                 combo.setCurrentIndex(default_index)
                 self.wsl_help.setVisible(False)
+                self.wsl_install_button.setVisible(False)
             else:
                 combo.addItem("No WSL2 distro found", None)
                 self.wsl_help.setVisible(True)
+                self.wsl_install_button.setVisible(True)
         else:
             combo.addItem("Native Linux", None)
             combo.setEnabled(False)
@@ -318,6 +333,63 @@ class EnvironmentPage(QScrollArea):
         self.install_card.setVisible(not report.v14_ok)
         self._maybe_auto_provision(report)
 
+    # ------------------------------------------------------- WSL bootstrap
+    def _start_wsl_install(self, auto: bool = False) -> None:
+        plan_ok, reason, argv = provision.wsl_install_plan()
+        self.install_card.setVisible(True)
+        if not plan_ok or argv is None:
+            self.install_log.setVisible(True)
+            self.install_log.setPlainText(
+                "WSL2 + Ubuntu can only be installed on Windows with PowerShell available.\n\n"
+                f"{reason}\n\n"
+                "Manual route (elevated Command Prompt):\n"
+                "  wsl --install -d Ubuntu-24.04\n"
+                "Then reboot and open this app again."
+            )
+            return
+        lead = ("Automatic setup (no WSL2 Ubuntu found) — installing it now. "
+                if auto else "Installing WSL2 + Ubuntu 24.04. ")
+        self.verdict_banner.set_text(
+            lead + "A Windows elevation prompt (UAC) will ask for administrator approval.",
+            "info",
+        )
+        self.wsl_install_button.setEnabled(False)
+        self.wsl_install_button.setText("Waiting for UAC / installer…")
+        self.install_log.setVisible(True)
+        self.install_log.setPlainText(
+            f"{reason}\n\n"
+            "What happens next:\n"
+            "1. Approve the UAC prompt (administrator).\n"
+            "2. The elevated installer enables WSL2 + Virtual Machine Platform,\n"
+            "   downloads the WSL2 kernel and Ubuntu 24.04, and registers the distro.\n"
+            "3. Windows will ask for a REBOOT — you must reboot.\n"
+            "4. Open this app after reboot: OpenFOAM 14 installs automatically (no password).\n"
+        )
+        self._wsl_install_job_id = self.ctx.start_job(
+            "Install WSL2 + Ubuntu 24.04", argv, timeout_s=1800,
+        )
+        self.ctx.signals.job_finished.connect(self._on_wsl_install_finished)
+
+    def _on_wsl_install_finished(self, job_id: str, result) -> None:
+        if job_id != self._wsl_install_job_id:
+            return
+        self.ctx.signals.job_finished.disconnect(self._on_wsl_install_finished)
+        self.wsl_install_button.setEnabled(True)
+        self.wsl_install_button.setText(
+            "Install WSL2 + Ubuntu 24.04 automatically (admin rights, one reboot)")
+        code = getattr(result, "returncode", "?")
+        if code == 0:
+            msg = ("The elevated WSL installer finished. If Windows asked you to reboot, reboot now — "
+                   "then open this app again; OpenFOAM 14 installs itself.")
+            level = "success"
+        else:
+            msg = (f"The elevated WSL installer exited with code {code}. If the UAC prompt was declined, "
+                   "run 'wsl --install -d Ubuntu-24.04' in an elevated Command Prompt yourself, reboot, "
+                   "then open this app again.")
+            level = "warning"
+        self.verdict_banner.set_text(msg, level)
+        self.install_log.appendPlainText("\n==> " + msg)
+
     # --------------------------------------------------- auto provisioning
     def auto_setup_if_needed(self) -> None:
         """Kick off v14 detection; the detection result may trigger an automatic
@@ -331,8 +403,13 @@ class EnvironmentPage(QScrollArea):
             return
         if provision.auto_provision_disabled():
             return
-        self._auto_provision_attempted = True
         target = report.target
+        if target.kind == "wsl" and not target.distro:
+            # Windows, no WSL2 distro at all → install WSL2 + Ubuntu itself (UAC).
+            self._auto_provision_attempted = True
+            self._start_wsl_install(auto=True)
+            return
+        self._auto_provision_attempted = True
         plan = provision.provision_plan(target)
         self.install_card.setVisible(True)
         if not plan.supported or plan.argv is None:
