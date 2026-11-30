@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from openfoam_gui.core import provision
 from openfoam_gui.core.openfoam import (
     TargetEnvironment,
     detect,
@@ -197,6 +198,8 @@ class EnvironmentPage(QScrollArea):
         ctx.signals.environment_changed.connect(self._apply_detection)
         self.ctx.bridge.finished.connect(self._on_detect_finished)
         self._detect_pending = False
+        self._auto_provision_attempted = False
+        self._auto_provision_job_id: str | None = None
         self._populate_distros()
 
     # ------------------------------------------------------------------ logic
@@ -215,11 +218,16 @@ class EnvironmentPage(QScrollArea):
             distros, error = list_distros()
             wsl2 = [d for d in distros if d.is_wsl2]
             if wsl2:
-                for distro in wsl2:
+                default_index = 0
+                for i, distro in enumerate(wsl2):
                     label = f"{distro.name}  (WSL {distro.wsl_version}, {distro.state})"
                     if distro.is_default:
                         label += "  — default"
+                        default_index = i
                     combo.addItem(label, distro.name)
+                # Windows: preselect the default (or first) WSL2 distro so the
+                # runtime is usable — and auto-provisionable — without clicks.
+                combo.setCurrentIndex(default_index)
                 self.wsl_help.setVisible(False)
             else:
                 combo.addItem("No WSL2 distro found", None)
@@ -308,6 +316,73 @@ class EnvironmentPage(QScrollArea):
                 "warning",
             )
         self.install_card.setVisible(not report.v14_ok)
+        self._maybe_auto_provision(report)
+
+    # --------------------------------------------------- auto provisioning
+    def auto_setup_if_needed(self) -> None:
+        """Kick off v14 detection; the detection result may trigger an automatic
+        install (once per session) when OpenFOAM Foundation v14 is missing."""
+        self._run_detection()
+
+    def _maybe_auto_provision(self, report) -> None:
+        if report.v14_ok or self._auto_provision_attempted:
+            return
+        if not getattr(self.ctx.settings, "auto_provision_openfoam", True):
+            return
+        if provision.auto_provision_disabled():
+            return
+        self._auto_provision_attempted = True
+        target = report.target
+        plan = provision.provision_plan(target)
+        self.install_card.setVisible(True)
+        if not plan.supported or plan.argv is None:
+            self.install_log.setVisible(True)
+            self.install_log.setPlainText(
+                "OpenFOAM Foundation v14 was not found and could not be installed "
+                f"automatically:\n\n{plan.reason}\n\n"
+                "The exact official commands are shown above. After running them, "
+                "click 'Detect OpenFOAM 14'."
+            )
+            return
+        self.verdict_banner.set_text(
+            "OpenFOAM Foundation v14 not found — installing automatically. "
+            f"{plan.reason}",
+            "info",
+        )
+        self.install_button.setEnabled(False)
+        self.install_button.setText("Installing OpenFOAM 14…")
+        self.install_log.setVisible(True)
+        self.install_log.setPlainText(
+            f"Automatic setup ({plan.elevation}): {plan.reason}\n"
+            "Running the official openfoam.org install steps — this can take "
+            "several minutes and may prompt for an administrator password.\n"
+            "No other component on your system is modified.\n\n"
+        )
+        self._auto_provision_job_id = self.ctx.start_job(
+            "Install OpenFOAM 14 (automatic)", plan.argv, timeout_s=2400,
+        )
+        self.ctx.signals.job_line.connect(self._on_install_line)
+        self.ctx.signals.job_finished.connect(self._on_auto_provision_finished)
+
+    def _on_auto_provision_finished(self, job_id: str, result) -> None:
+        if job_id != self._auto_provision_job_id:
+            return
+        self.install_button.setEnabled(True)
+        self.install_button.setText("Install with sudo (non-interactive)")
+        code = getattr(result, "returncode", "?")
+        note = (
+            f"\n==> Automatic install finished with exit code {code}. "
+            "Re-running detection…"
+        )
+        if code != 0:
+            note += (
+                "\nIf the administrator password was declined or the machine is offline, "
+                "run the commands shown above in a terminal, then click 'Detect OpenFOAM 14'."
+            )
+        self.install_log.appendPlainText(note)
+        self.ctx.signals.job_line.disconnect(self._on_install_line)
+        self.ctx.signals.job_finished.disconnect(self._on_auto_provision_finished)
+        self._run_detection()
 
     # -------------------------------------------------------------- install
     def _steps_text(self) -> str:
@@ -373,7 +448,8 @@ class EnvironmentPage(QScrollArea):
         return ["bash", "-lc", script]
 
     def _on_install_line(self, job_id: str, line: str, stream: str) -> None:
-        if job_id == getattr(self, "install_job", None):
+        known = {getattr(self, "install_job", None), self._auto_provision_job_id}
+        if job_id in known:
             self.install_log.appendPlainText(line)
 
     def _on_install_finished(self, job_id: str, result) -> None:

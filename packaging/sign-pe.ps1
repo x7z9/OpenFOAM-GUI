@@ -22,7 +22,7 @@
 
 .EXAMPLE
     ./packaging/sign-pe.ps1 -Paths dist/openfoam-gui/openfoam-gui.exe
-    ./packaging/sign-pe.ps1 -Paths dist/OpenFOAM-GUI-1.0.1-windows-x64.msi
+    ./packaging/sign-pe.ps1 -Paths dist/OpenFOAM-GUI-1.1.0-windows-x64.msi
 #>
 [CmdletBinding()]
 param(

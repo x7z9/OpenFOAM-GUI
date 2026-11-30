@@ -2,7 +2,7 @@
 
 Usage:
     python packaging/make_wxs.py dist/openfoam-gui packaging/windows/Product.wxs \
-        --version 1.0.1 --upgrade-code 7C9E7B7A-1E2A-4F8D-9B3E-2A9F3A5B6C01
+        --version 1.1.0 --upgrade-code 7C9E7B7A-1E2A-4F8D-9B3E-2A9F3A5B6C01
 
 One component per file WITHOUT explicit GUIDs — WiX v4/v5 auto-generates
 them (Guid="*" is rejected as an illegal GUID). Installs per-user into %LocalAppData%\\Programs\\OpenFOAM GUI
