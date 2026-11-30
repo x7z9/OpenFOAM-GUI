@@ -214,8 +214,10 @@ class TestAIConfig:
         save_config(cfg)
         path = tmp_path / "ai_secrets.json"
         assert path.exists()
-        mode = stat.S_IMODE(os.stat(path).st_mode)
-        assert mode == 0o600, oct(mode)
+        import sys
+        if not sys.platform.startswith(("win", "cygwin", "msys")):
+            mode = stat.S_IMODE(os.stat(path).st_mode)
+            assert mode == 0o600, oct(mode)
         raw = json.loads(path.read_text())
         assert raw["api_key"] == "sk-secret"
         loaded = load_config()

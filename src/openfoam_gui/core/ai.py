@@ -7,7 +7,10 @@ Design & privacy contract
 * When you chat, the request goes **only** to the provider you selected, with
   **your** API key, and is initiated only when you press Send.
 * Keys are stored in ``<config-dir>/ai_secrets.json`` with owner-only
-  permissions (0600), never in ``settings.json`` and never in the repository.
+  permissions on POSIX systems (0600). Windows has no POSIX mode bits — there the
+  file inherits the user's profile ACLs (the config dir is per-user), and
+  ``chmod`` is a no-op. Keys are never stored in ``settings.json`` and never
+  committed to the repository.
 * The system prompt is v14-specialist; optional case context (detection verdict,
   residuals, mesh info) is included only when you tick the box.
 * Streamed tokens are not used — one request, one answer, 90 s timeout, TLS.
