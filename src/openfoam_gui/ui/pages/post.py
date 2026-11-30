@@ -122,6 +122,12 @@ class PostPage(QScrollArea):
         self.residuals_csv_btn.clicked.connect(self._export_residuals_csv)
         self.coeffs_csv_btn = QPushButton("Export force coefficients CSV…")
         self.coeffs_csv_btn.clicked.connect(self._export_coeffs_csv)
+        self.reports_btn = QPushButton("📄 Reports: HTML report · dataset CSV · foamToVTK…")
+        self.reports_btn.setToolTip(
+            "Opens the Data & Reports page: one self-contained HTML report, "
+            "CSV per run, dataset CSV for ML, foamToVTK conversion."
+        )
+        self.reports_btn.clicked.connect(lambda: self.ctx.signals.navigate_to.emit("reports"))
         for widget in (self.paraview_btn, self.open_folder_btn,
                        self.residuals_csv_btn, self.coeffs_csv_btn, self.reports_btn):
             export_row.addWidget(widget)
