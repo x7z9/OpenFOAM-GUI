@@ -113,6 +113,23 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.pages["environment"])
         self._refresh_step_states()
         self._set_status("Ready — start with Environment & Runtime (Ctrl+1).")
+        # First-run experience: verify the runtime and, when OpenFOAM Foundation
+        # v14 is missing, install it automatically (user opt-out in Settings;
+        # OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1 force-disables for tests/CI).
+        QTimer.singleShot(600, self._auto_setup_openfoam)
+
+    def _auto_setup_openfoam(self) -> None:
+        from openfoam_gui.core import provision
+
+        if provision.auto_provision_disabled():
+            return
+        page = self.pages.get("environment")
+        if page is None:
+            return
+        try:
+            page.auto_setup_if_needed()
+        except Exception as exc:  # auto-setup must never crash startup
+            self._set_status(f"OpenFOAM auto-setup could not start: {exc}")
 
     # ------------------------------------------------------------- top bar
     def _build_topbar(self) -> QFrame:

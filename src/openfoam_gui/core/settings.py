@@ -36,6 +36,10 @@ class Settings:
     recent_cases: list[str] = field(default_factory=list)
     max_recent: int = 8
     check_updates: bool = False  # never phone home silently
+    # Automatically install OpenFOAM Foundation v14 (official openfoam.org
+    # packages) the first time the app finds it missing. Never disables the
+    # manual flow; can be turned off in Settings.
+    auto_provision_openfoam: bool = True
 
     def normalized(self) -> Settings:
         self.default_cores = max(1, min(int(self.default_cores or 1), 256))

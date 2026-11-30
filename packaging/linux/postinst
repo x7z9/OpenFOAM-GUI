@@ -1,0 +1,86 @@
+#!/bin/sh
+# openfoam-gui postinst — first-install provisioning of OpenFOAM Foundation v14.
+#
+# Installs the *official* openfoam14 package from the OpenFOAM Foundation
+# repository (https://openfoam.org/download/14-ubuntu/) so that OpenFOAM is
+# available immediately after this package is installed — no manual steps.
+#
+# Opt out:
+#   printf 'AUTO_INSTALL_OPENFOAM=0\n' > /etc/default/openfoam-gui
+#
+# Never fails the configured-package stage: if anything goes wrong (no
+# network, no wget/curl, repository unreachable), a warning is printed and the
+# application retries automatically on first start. Full log:
+#   /var/log/openfoam-gui-provision.log
+set -u
+
+if [ "$1" != "configure" ]; then
+  exit 0
+fi
+
+AUTO_INSTALL_OPENFOAM=1
+# shellcheck disable=SC1091
+[ -r /etc/default/openfoam-gui ] && . /etc/default/openfoam-gui || true
+if [ "${AUTO_INSTALL_OPENFOAM:-1}" = "0" ]; then
+  echo "openfoam-gui: automatic OpenFOAM v14 install disabled via /etc/default/openfoam-gui"
+  exit 0
+fi
+
+if [ -f /opt/openfoam14/etc/bashrc ]; then
+  echo "openfoam-gui: OpenFOAM Foundation v14 already present at /opt/openfoam14"
+  exit 0
+fi
+
+if ! command -v apt-get >/dev/null 2>&1; then
+  echo "openfoam-gui: apt-get not found — skipping automatic OpenFOAM v14 install."
+  exit 0
+fi
+
+LOG=/var/log/openfoam-gui-provision.log
+echo "openfoam-gui: installing OpenFOAM Foundation v14 (log: $LOG)…"
+(
+  # NB: no reliance on `set -e` here — this subshell's status is tested, which
+  # would mask failures. Every step is checked explicitly instead.
+  export DEBIAN_FRONTEND=noninteractive
+  set -x
+  ok=1
+
+  # 1. Foundation signing key
+  if command -v wget >/dev/null 2>&1; then
+    wget -O - https://dl.openfoam.org/gpg.key > /etc/apt/trusted.gpg.d/openfoam.asc || ok=0
+  elif command -v curl >/dev/null 2>&1; then
+    curl -fsSL https://dl.openfoam.org/gpg.key > /etc/apt/trusted.gpg.d/openfoam.asc || ok=0
+  else
+    echo "openfoam-gui: neither wget nor curl available; cannot fetch the Foundation signing key" >&2
+    ok=0
+  fi
+
+  # 2. Repository entry (stale Foundation entries removed first)
+  if [ "$ok" = "1" ]; then
+    rm -f /etc/apt/sources.list.d/*dl_openfoam_org*list 2>/dev/null || true
+    if command -v add-apt-repository >/dev/null 2>&1; then
+      add-apt-repository -y "http://dl.openfoam.org/ubuntu main dev" || ok=0
+    else
+      echo "deb [arch=amd64] http://dl.openfoam.org/ubuntu main dev" > /etc/apt/sources.list.d/openfoam-14-gui.list || ok=0
+    fi
+    # Ubuntu 26.04+: Foundation repo is amd64-only — avoid amd64v3 lookup. Harmless elsewhere.
+    sed -i -E 's/^deb[[:space:]]+http/deb [arch=amd64] http/' /etc/apt/sources.list.d/*dl_openfoam_org*list 2>/dev/null || true
+    sed -i -E 's/^deb[[:space:]]+http/deb [arch=amd64] http/' /etc/apt/sources.list.d/*dl_openfoam_org*.sources 2>/dev/null || true
+  fi
+
+  # 3. Install
+  if [ "$ok" = "1" ]; then
+    apt-get update || ok=0
+  fi
+  if [ "$ok" = "1" ]; then
+    apt-get install -y openfoam14 || ok=0
+  fi
+
+  [ "$ok" = "1" ]
+) >>"$LOG" 2>&1 || {
+  echo "openfoam-gui: WARNING — automatic OpenFOAM v14 install did not complete (see $LOG)."
+  echo "openfoam-gui: the application will retry on first start, or see https://openfoam.org/download/14-ubuntu/"
+  exit 0
+}
+echo "openfoam-gui: OpenFOAM Foundation v14 installed into /opt/openfoam14"
+exit 0

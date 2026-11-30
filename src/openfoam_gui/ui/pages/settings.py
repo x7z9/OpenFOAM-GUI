@@ -66,6 +66,13 @@ class SettingsPage(QWidget):
         self.write_logs = QCheckBox("Save every run console into <case>/logs/")
         self.write_logs.setChecked(self.ctx.settings.write_log_files)
         form.addRow(self.write_logs)
+
+        self.auto_provision = QCheckBox(
+            "Automatically install OpenFOAM Foundation v14 on startup when missing "
+            "(official openfoam.org packages; asks for admin rights)"
+        )
+        self.auto_provision.setChecked(self.ctx.settings.auto_provision_openfoam)
+        form.addRow(self.auto_provision)
         card.add_layout(form)
 
         save_row = QHBoxLayout()
@@ -109,6 +116,7 @@ class SettingsPage(QWidget):
         self.ctx.settings.job_timeout_s = self.job_timeout.value() * 3600
         self.ctx.settings.auto_check_mesh = self.auto_mesh.isChecked()
         self.ctx.settings.write_log_files = self.write_logs.isChecked()
+        self.ctx.settings.auto_provision_openfoam = self.auto_provision.isChecked()
         try:
             self.ctx.save_settings()
         except OSError as exc:

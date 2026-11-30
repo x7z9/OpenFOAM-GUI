@@ -1,3 +1,43 @@
+## OpenFOAM GUI v1.1.0 — OpenFOAM v14 is now installed for you automatically
+
+**Native Linux, and Windows via WSL2 + Ubuntu.** Create → validate → run → monitor →
+post-process OpenFOAM Foundation v14 cases from a guided eight-step workflow.
+
+### What changed since v1.0.1
+
+- **OpenFOAM Foundation v14 is available automatically after install.** No manual
+  package steps, no copy-pasting from the download page:
+  - **Linux `.deb`**: a `postinst` step adds the official Foundation repository
+    (`https://dl.openfoam.org/ubuntu`) and installs the `openfoam14` package at
+    install time. Opt out with `AUTO_INSTALL_OPENFOAM=0` in
+    `/etc/default/openfoam-gui`. Full log: `/var/log/openfoam-gui-provision.log`.
+  - **Any Linux install (tarball, from source, or an offline `.deb` install) and the
+    Windows build**: on first start the app detects `/opt/openfoam14`; if it is missing
+    it runs the exact official install steps itself — on Linux via `pkexec` (a system
+    password dialog appears) or passwordless sudo, on Windows via `wsl.exe -d <distro> -u root`
+    (no password needed at all). A **Settings** toggle turns this off, and
+    `OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1` disables it for a launch (used by the test
+    suite). It only ever installs the official `openfoam14` package, always with the
+    exact commands visible and logged, and always followed by re-detection.
+  - **Windows**: the app pre-selects your default (or first) WSL2 Ubuntu distro. If no
+    WSL2 Ubuntu exists yet, the app tells you the one-time command
+    (`wsl --install -d Ubuntu-24.04`, one reboot) and installs OpenFOAM automatically
+    on the next start.
+- **Complete upstream sources are vendored in this repository** under `third_party/`
+  (`OpenFOAM-14` and `ThirdParty-14`, GPLv3, unmodified, upstream commits recorded in
+  `third_party/README.md`) — for transparency and build-from-source use. The app itself
+  always runs the official Foundation binaries at `/opt/openfoam14`.
+
+### What honestly did not change
+
+- Artifacts remain **unsigned** until a certificate is configured for this repository;
+  Windows SmartScreen may still warn. See `packaging/SIGNING.md`.
+- `integration-v14` still verifies the steady cavity archetype only.
+- The automatic installer needs network access to `dl.openfoam.org`. Without it the
+  `.deb` still installs fine (a warning is printed) and the app retries on first start.
+
+---
+
 ## OpenFOAM GUI v1.0.1 — production desktop app for OpenFOAM Foundation v14
 
 **Native Linux, and Windows via WSL2 + Ubuntu.** Create → validate → run → monitor →

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build dist/openfoam-gui_<version>_amd64.deb from the PyInstaller one-dir bundle.
-# Usage: packaging/linux/build_deb.sh 1.0.1 [dist/openfoam-gui]
+# Usage: packaging/linux/build_deb.sh 1.1.0 [dist/openfoam-gui]
 set -euo pipefail
 
 VERSION="${1:?usage: build_deb.sh <version> [bundle-dir]}"
@@ -30,6 +30,11 @@ cp packaging/openfoam-gui.desktop "$STAGE/usr/share/applications/$PKG.desktop"
 cp packaging/assets/openfoam-gui-48.png  "$STAGE/usr/share/icons/hicolor/48x48/apps/$PKG.png"
 cp packaging/assets/openfoam-gui-256.png "$STAGE/usr/share/icons/hicolor/256x256/apps/$PKG.png"
 
+# First-install provisioning: apt postinst that installs the official
+# openfoam14 package (openfoam.org) unless already present or opted out.
+cp packaging/linux/postinst "$STAGE/DEBIAN/postinst"
+chmod 0755 "$STAGE/DEBIAN/postinst"
+
 # Metadata. Deps = Qt runtime system libraries (the bundle ships Qt itself).
 cat > "$STAGE/DEBIAN/control" <<CONTROL
 Package: $PKG
@@ -45,8 +50,12 @@ Description: Desktop GUI for the OpenFOAM Foundation v14 CFD suite
  OpenFOAM Foundation v14 cases: case wizard (cavity/duct), BC editor,
  checkMesh quality verdicts, pre-flight validation, live residual plots.
  .
- OpenFOAM itself is NOT bundled. Install the Foundation v14 packages
- (package 'openfoam14') as shown on the app's Environment page.
+ On install, this package automatically installs the official OpenFOAM
+ Foundation v14 package (openfoam14, from https://dl.openfoam.org/ubuntu)
+ via its postinst unless one is already present at /opt/openfoam14, or
+ opted out via /etc/default/openfoam-gui (AUTO_INSTALL_OPENFOAM=0).
+ OpenFOAM is NOT redistributed inside this package. If the machine is
+ offline at install time, the app retries automatically on first start.
 CONTROL
 
 mkdir -p dist

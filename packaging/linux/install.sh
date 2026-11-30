@@ -34,4 +34,4 @@ DESKTOP
 cp -f "$APP_DIR/openfoam-gui-48.png"  "$ICONS_DIR/48x48/apps/openfoam-gui.png" 2>/dev/null || true
 cp -f "$APP_DIR/openfoam-gui-256.png" "$ICONS_DIR/256x256/apps/openfoam-gui.png" 2>/dev/null || true
 echo "Installed to $APP_DIR; launcher at $BIN_DIR/openfoam-gui"
-echo "Note: OpenFOAM is not bundled — install openfoam14 (https://openfoam.org/download/)."
+echo "OpenFOAM Foundation v14: the app installs the official openfoam14 package automatically on first start (see /var/log/openfoam-gui-provision.log)."
