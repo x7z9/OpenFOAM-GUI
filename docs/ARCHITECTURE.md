@@ -208,12 +208,21 @@ Four new sidebar pages under a TOOLS section; the 8-step workflow is unchanged.
   the first `EARLY_STEPS=5` time levels. Models are JSON, mean-imputed
   column-wise, re-imputed at predict time, with a 20 % holdout metric. Saved
   under `<workspace>/.ml/model-<target>.json`. Refuses to train under 10 runs.
-- **AI Lab** (`ui/pages/ai.py`, `core/ai.py`): opt-in chat against any
-  OpenAI-compatible endpoint (or Anthropic's native Messages API). Secrets live
-  only in `<config-dir>/ai_secrets.json` (0600, atomic replace), never in
-  settings; Send-triggered only; the system prompt is v14-specialist; case
-  context is attached only under the explicit checkbox. With no key configured
-  the page is inert and the app makes no network calls.
+- **AI Lab** (`ui/pages/ai.py`, `core/ai.py`): opt-in chat. The out-of-the-box
+  default on a fresh install is **Ollama** (local, free, no key): the **⚡ Quick
+  Connect** button finds a local `ollama` binary, starts `ollama serve` on
+  127.0.0.1:11434, `ollama pull`s `llama3.2` once (~2 GB) when missing, verifies
+  the daemon with a one-word smoke call, saves the selection, and re-uses it —
+  all only on the explicit click, never at startup. Hosted providers: any
+  OpenAI-compatible endpoint (OpenAI, Azure OpenAI with deployment URL + `api-key`
+  header + pinned `api-version`, Groq, OpenRouter, Mistral, Gemini, DeepSeek,
+  xAI, Together, Fireworks, Perplexity, Qwen, Moonshot) or Anthropic's native
+  Messages API; plus a custom endpoint that may run keyless (llama.cpp/vLLM).
+  Every hosted entry carries its real base URL, default model and key page URL.
+  Secrets live only in `<config-dir>/ai_secrets.json` (0600, atomic replace),
+  never in settings; Send-triggered only; the system prompt is v14-specialist;
+  case context is attached only under the explicit checkbox. Existing secrets
+  files are untouched by the new default.
 
 Cross-cutting: `pytest tests/test_reports_predict_ai.py` covers the
 non-Qt logic of the above (dataset building, train/load/predict round-trip,

@@ -24,9 +24,9 @@ through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and config
 (usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
 run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
-- `OpenFOAM-GUI-1.4.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.4.0-windows-x64.exe` — single-file portable, no install
-- `OpenFOAM-GUI-1.4.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.5.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.5.0-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.5.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is installed **automatically**.
 The `.deb` postinst adds the official Foundation repository
@@ -37,8 +37,8 @@ finished for you — no manual install. Opt out with `AUTO_INSTALL_OPENFOAM=0` i
 `/etc/default/openfoam-gui`, or toggle it off in **Settings → Automatically install OpenFOAM
 Foundation v14**. OpenFOAM is not redistributed inside this package.
 
-- `sudo dpkg -i openfoam-gui_1.4.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.4.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.5.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.5.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 Full log of the automatic install: `/var/log/openfoam-gui-provision.log`.
@@ -60,9 +60,10 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
   by MFA. Changes from non-committers are reviewed before merge. This policy changes
   only through a reviewed commit to this repository.
 - **Privacy**: OpenFOAM GUI has no telemetry, no analytics and no crash reporting, and
-  performs no network traffic except from the **optional, off-by-default AI Lab**, which
+  performs no network traffic except from the **optional AI Lab**, which
   contacts only the provider you configure, only when you press Send, and only with your
-  API key. Your key is stored owner-only in `<config-dir>/ai_secrets.json`. OpenFOAM
+  API key (the local Quick Connect assistant never contacts an external host at
+  chat time; its one-time model download happens on your explicit click). Your key is stored owner-only in `<config-dir>/ai_secrets.json`. OpenFOAM
   itself runs entirely locally (natively on Linux; inside WSL2 on Windows).
 - **Security reporting**: open an issue at
   <https://github.com/x7z9/OpenFOAM-GUI/issues>. For sensitive reports, use the
@@ -157,13 +158,19 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   with fewer than 10 runs. See [docs/ML-MODELS.md](docs/ML-MODELS.md) for the
   pretrained-model landscape (NVIDIA PhysicsNeMo-CFD/DoMINO, The Well, DeepCFD)
   and why none of them is a bundled drop-in.
-- **AI Lab** — optional CFD chat assistant (bring your own API key: OpenAI,
-  Anthropic Claude, Groq, OpenRouter, Mistral, Gemini, DeepSeek, Ollama locally,
-  or a custom OpenAI-compatible endpoint; your key is stored in
-  `<config-dir>/ai_secrets.json` with 0600 permissions, never in settings,
-  never committed). Off by default; no key → no network traffic. This is the
-  only network-enabled part of the application and sends data only when you
-  press Send.
+- **AI Lab** — optional CFD chat assistant. **One click, out of the box:**
+  press **⚡ Quick Connect** and the app sets up a free, private, local assistant
+  (Ollama, `llama3.2`) — starts the local server, downloads the model once,
+  verifies it, and selects it; nothing leaves your machine. Prefer a hosted
+  model? Paste any real API key — OpenAI, Anthropic Claude, Azure OpenAI, Groq,
+  OpenRouter, Mistral, Google Gemini, DeepSeek, xAI (Grok), Together, Fireworks,
+  Perplexity, Qwen, Moonshot, or a custom OpenAI-compatible endpoint — each
+  provider entry carries its real base URL and default model plus a
+  **Get API key…** button. Your key is stored in `<config-dir>/ai_secrets.json`
+  with 0600 permissions, never in settings, never committed. This is the only
+  network-enabled part of the application and sends data only when you press
+  Send (Quick Connect itself touches the network only to fetch the local model
+  from the Ollama registry on your explicit click).
 - **Settings** — workspace location, default cores, timeouts, log policy,
   automatic OpenFOAM v14 provisioning toggle; corrupt settings self-heal
   (backed up, reset to defaults).

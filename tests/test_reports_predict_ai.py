@@ -17,8 +17,13 @@ from pathlib import Path
 import pytest
 
 from openfoam_gui.casegen.logparse import parse_log_text
+from openfoam_gui.core import ai as ai_mod
 from openfoam_gui.core import predict, reports, toolcheck
 from openfoam_gui.core.ai import AIConfig, ChatMessage, build_case_context, load_config, save_config
+
+
+def ai_chat(*args, **kwargs):
+    return ai_mod.chat(*args, **kwargs)
 
 ALL_FIELDS = ("Ux", "Uy", "Uz", "p", "k", "epsilon", "omega", "nut")
 
@@ -229,7 +234,7 @@ class TestAIConfig:
         monkeypatch.setattr("openfoam_gui.core.settings.config_dir", lambda: tmp_path)
         (tmp_path / "ai_secrets.json").write_text("{not json", encoding="utf-8")
         cfg = load_config()
-        assert cfg.provider == "openai" and cfg.api_key == ""  # inert default
+        assert cfg.provider == "ollama" and cfg.api_key == ""  # default = local assistant, no key
 
     def test_build_case_context_bounds_length(self):
         text = build_case_context({f"key{i}": "x" * 100 for i in range(500)})
@@ -296,7 +301,128 @@ class TestAIChat:
 
     def test_chat_refuses_when_unconfigured(self):
         with pytest.raises(RuntimeError, match="not configured"):
-            __import__("openfoam_gui.core.ai", fromlist=["chat"]).chat(AIConfig(), [], "hi")
+            __import__("openfoam_gui.core.ai", fromlist=["chat"]).chat(
+                AIConfig(provider="openai", model="gpt-4o-mini"), [], "hi")
+
+
+class TestAzureAndDefaults:
+    def test_fresh_install_default_is_local_assistant(self):
+        cfg = AIConfig()
+        assert cfg.provider == "ollama"
+        assert cfg.configured  # no key required — ready by default
+
+    def test_azure_requires_url_key_and_model(self):
+        base = "https://res.openai.azure.com/openai/deployments/dep"
+        assert not AIConfig(provider="azure", base_url=base, model="gpt-4o-mini").configured
+        cfg = AIConfig(provider="azure", base_url=base, model="gpt-4o-mini", api_key="azure-key")
+        assert cfg.configured
+        assert not AIConfig(provider="azure", base_url="", model="gpt-4o-mini",
+                            api_key="azure-key").configured
+
+    def test_custom_endpoint_works_without_key(self):
+        cfg = AIConfig(provider="custom", base_url="http://127.0.0.1:8080/v1", model="my-local-model")
+        assert cfg.configured  # llama.cpp/vLLM style: no key required
+
+    def test_azure_payload_uses_api_key_header_and_api_version(self, monkeypatch):
+        captured = {}
+
+        def fake_urlopen(req, timeout=None, context=None):
+            captured["url"] = req.full_url
+            captured["headers"] = {k.lower(): v for k, v in req.header_items()}
+            captured["payload"] = json.loads(req.data.decode())
+            return _FakeResponse({"choices": [{"message": {"role": "assistant", "content": "azure-ok"}}]})
+
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+        cfg = AIConfig(provider="azure",
+                       base_url="https://res.openai.azure.com/openai/deployments/dep",
+                       model="gpt-4o-mini", api_key="azure-key")
+        reply = ai_chat(cfg, [], "hello")
+        assert reply == "azure-ok"
+        assert f"api-version={ai_mod.AZURE_API_VERSION}" in captured["url"]
+        assert captured["url"].startswith("https://res.openai.azure.com/openai/deployments/dep/")
+        assert captured["headers"].get("api-key") == "azure-key"
+        assert captured["headers"].get("authorization") is None
+        assert captured["payload"]["messages"][-1] == {"role": "user", "content": "hello"}
+
+
+class TestQuickConnect:
+    def test_missing_ollama_raises_actionable_error(self, monkeypatch):
+        monkeypatch.setattr(ai_mod, "ollama_binary", lambda: None)
+        with pytest.raises(RuntimeError, match="not installed"):
+            ai_mod.quick_connect()
+
+    def test_happy_path_model_already_pulled(self, monkeypatch):
+        monkeypatch.setattr(ai_mod, "ollama_binary", lambda: "/usr/bin/ollama")
+        monkeypatch.setattr(ai_mod, "ollama_status",
+                            lambda model, timeout_s=3.0: {
+                                "installed": True, "running": True,
+                                "model_pulled": True, "models": [model], "error": ""})
+
+        def boom(*a, **k):
+            raise AssertionError("subprocess.run must not run when the model is already pulled")
+
+        monkeypatch.setattr(ai_mod.subprocess, "run", boom)
+        monkeypatch.setattr(ai_mod, "ollama_smoke", lambda model, timeout_s=15.0: "OK")
+        result = ai_mod.quick_connect("llama3.2")
+        assert result["model"] == "llama3.2"
+        assert result["base_url"].endswith(":11434/v1")
+        assert result["smoke_reply"] == "OK"
+
+    def test_pulls_model_when_missing(self, monkeypatch):
+        monkeypatch.setattr(ai_mod, "ollama_binary", lambda: "/usr/bin/ollama")
+        monkeypatch.setattr(ai_mod, "ollama_status",
+                            lambda model, timeout_s=3.0: {
+                                "installed": True, "running": True,
+                                "model_pulled": False, "models": [], "error": ""})
+        calls = []
+
+        class _Proc:
+            returncode = 0
+            stdout = "pulled"
+            stderr = ""
+
+        monkeypatch.setattr(ai_mod.subprocess, "run",
+                            lambda argv, **kw: calls.append(argv) or _Proc())
+        monkeypatch.setattr(ai_mod, "ollama_smoke", lambda model, timeout_s=15.0: "OK")
+        ai_mod.quick_connect("llama3.2")
+        assert calls == [["/usr/bin/ollama", "pull", "llama3.2"]]
+
+    def test_failed_pull_raises(self, monkeypatch):
+        monkeypatch.setattr(ai_mod, "ollama_binary", lambda: "/usr/bin/ollama")
+        monkeypatch.setattr(ai_mod, "ollama_status",
+                            lambda model, timeout_s=3.0: {
+                                "installed": True, "running": True,
+                                "model_pulled": False, "models": [], "error": ""})
+
+        class _Proc:
+            returncode = 1
+            stdout = ""
+            stderr = "manifests/ns: file not found"
+
+        monkeypatch.setattr(ai_mod.subprocess, "run", lambda argv, **kw: _Proc())
+        with pytest.raises(RuntimeError, match="pull"):
+            ai_mod.quick_connect("llama3.2")
+
+    def test_server_not_starting_raises(self, monkeypatch):
+        monkeypatch.setattr(ai_mod, "ollama_binary", lambda: "/usr/bin/ollama")
+        monkeypatch.setattr(ai_mod, "start_ollama_server", lambda: None)
+        monkeypatch.setattr(ai_mod, "ollama_status",
+                            lambda model, timeout_s=3.0: {
+                                "installed": True, "running": False,
+                                "model_pulled": False, "models": [], "error": "conn refused"})
+        monkeypatch.setattr(ai_mod.time, "sleep", lambda s: None)
+
+        class _Mono:
+            def __init__(self):
+                self.t = 0.0
+
+            def __call__(self):
+                self.t += 6.0  # jump past the 15s deadline in a few iterations
+                return self.t
+
+        monkeypatch.setattr(ai_mod.time, "time", _Mono())
+        with pytest.raises(RuntimeError, match="server did not come up"):
+            ai_mod.quick_connect("llama3.2")
 
 
 # --------------------------------------------------------------------------

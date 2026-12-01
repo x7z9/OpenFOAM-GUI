@@ -1,3 +1,32 @@
+## OpenFOAM GUI v1.5.0 — Any real API key, plus a one-click local assistant (the new default)
+
+**The AI Lab now works with any real, hosted API key out of the box — and a fresh install defaults to a free, private local assistant you set up with a single click.**
+
+### What's new
+- **Default integration: Ollama (local, free, no API key).** A fresh install now selects the local assistant by default. Press **⚡ Quick Connect** and the app:
+  1. finds a local `ollama` binary (or tells you exactly where to install it — <https://ollama.com/download>),
+  2. starts the local server on 127.0.0.1:11434 (`ollama serve`),
+  3. downloads `llama3.2` once (~2 GB) when missing (`ollama pull`),
+  4. verifies the daemon with a one-word smoke call,
+  5. saves the selection and wires the chat up.
+  After Quick Connect, chat works fully offline — no account, no key, nothing leaves your machine. Quick Connect runs only on that explicit click — never at startup, never on a timer. If Ollama is missing or the server won't start, you get a precise, actionable error instead of a silent failure.
+- **Any real API key is supported.** The provider registry grew from 9 to 16 real services, each with its real base URL, a sane default model, and a **"Get API key…"** button that opens the provider's official key page:
+  OpenAI · Anthropic Claude · **Azure OpenAI** (new: deployment-scoped base URL, `api-key` header, `api-version=2024-10-21` pinned automatically) · Groq · OpenRouter (many models) · Mistral · Google Gemini · DeepSeek · xAI (Grok) · Together AI · Fireworks AI · Perplexity · Qwen (DashScope) · Moonshot (Kimi) · Ollama locally · Custom OpenAI-compatible endpoint.
+- Custom endpoints may run **keyless** (llama.cpp, vLLM, …) — base URL + model name is enough, as before; a key is used iff one is provided.
+- Azure OpenAI: point the base URL at the deployment (`https://<resource>.openai.azure.com/openai/deployments/<deployment>`); requests carry `api-key` and pinned `api-version`. The `model` field is informational — the deployment in the URL decides the actual model.
+- Failure messages now say what to do (e.g. "Ollama not running → click ⚡ Quick Connect"), and the AI Lab documents the Quick Connect privacy contract (local-only; the one-time ~2 GB model download happens only on your click).
+
+### Compatibility / notes
+- Secrets handling unchanged: `<config-dir>/ai_secrets.json`, 0600, atomic replace; `OPENFOAM_GUI_AI_KEY` environment override wins over the stored key; the stored key is never echoed back into the UI.
+- The new default applies only when no secrets file exists — **your existing configuration is untouched.**
+- Not-configured / connection-refused messages for the local assistant now point at Quick Connect.
+- New capture `docs/screenshots/08-ai-lab.png` added to the docs (AI Lab with Quick Connect).
+
+### Verification
+- Unit suite: `143 passed, 3 skipped` locally (up from 134; +9 tests). New tests: fresh-install default is the local assistant; Azure configured semantics; Azure request shape (deployment URL, `api-version`, `api-key` header, no `Authorization`); keyless custom endpoints; Quick Connect happy path (no pull when the model exists), pull-on-missing, failed-pull error, server-not-starting timeout. Network fully mocked, per house rules.
+- The Ollama smoke path itself needs a machine with Ollama installed; it is covered by mocked-transport unit tests only. Hosted providers are verified by you with your key via **Test connection** — no hosted credentials were used in testing, and none are bundled.
+- Qt/libGL unavailable on the dev sandbox — offscreen UI tests and screenshots run in CI (source of truth).
+
 ## OpenFOAM GUI v1.4.0 — No-scroll, screen-fit layout · every page fits the window
 
 **The software now behaves like a desktop application, not a website: no page scrolls, the window opens sized to your screen, and every graph fills the space it is given.**
