@@ -1,3 +1,20 @@
+## OpenFOAM GUI v1.4.0 — No-scroll, screen-fit layout · every page fits the window
+
+**The software now behaves like a desktop application, not a website: no page scrolls, the window opens sized to your screen, and every graph fills the space it is given.**
+
+### What changed since v1.3.0
+- **Environment & Runtime refit** — host platform and OpenFOAM target now share one row; the v14 verification card subtitle fits one line; the official install commands render at 9.5 pt monospace (12 lines, no scroll bars); references are a compact inline row. Previously the page clipped its install list and reference links at the default window size.
+- **Live Monitor charts are responsive** — the convergence figure re-renders at the exact pixel size of its container on every resize (no fixed `figsize` constraints), so residuals, Courant, forces and continuity plots are always fully visible and crisp.
+- **Validation page refit** — one-line header; guidance text tightened; the bottom of the "What is checked" card is no longer clipped.
+- Stat tiles are slightly tighter (18 pt values, smaller padding).
+- **Screenshots re-captured** for every documented page — including a new **07-terminal.png** — from the adaptive no-scroll UI in CI (`screenshots` workflow).
+- The no-scroll, screen-fit layout itself shipped ahead of v1.4.0 in #14–#18 (all pages stretch to the window; dominant sections expand; window opens at `min(1500, screen−48) × min(920, screen−48)` with a 1024×800 floor; Case Setup wizard uses internal sub-tabs so dense forms never squeeze).
+
+### Verification
+- Unit + UI smoke: 14 pages construct/navigate offscreen in CI; ruff clean; suite `134 passed, 3 skipped` locally (Qt/libGL not available on the dev sandbox — CI is the source of truth for the offscreen UI tests).
+- Screenshots in this release are real offscreen captures of the shipped UI, not mock-ups.
+- Windows→WSL2 Terminal path remains unverified on physical Windows hardware (unit/CI-tested only).
+
 ## OpenFOAM GUI v1.3.0 — Single-folder layout, embedded Terminal, complete project report
 
 **One clean main folder, and a real shell inside the app — plus the complete-project-report feature merged since v1.2.0.**

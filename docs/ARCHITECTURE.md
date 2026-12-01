@@ -282,3 +282,26 @@ Tests: `pytest tests/test_project_report.py` (18 tests, synthetic case trees,
 no Qt/OpenFOAM/network). The Qt path (button presence) is asserted by the CI
 offscreen smoke test; the screenshot grab itself needs a running window and is
 therefore exercised manually / by packaging smoke runs.
+
+## 11. No-scroll, screen-fit layout (v1.4.0)
+
+The application never scrolls a page. Layout model:
+
+- The main window opens sized to the screen: `min(1500, sw−48) × min(920, sh−48)`
+  (floor 1024×800); `_fit_to_screen()` reads `primaryScreen().availableGeometry()`.
+- Every page is a plain widget (no `QScrollArea` anywhere). The dominant card of
+  each page carries `stretch=1`; everything else keeps its natural size. Dense
+  reference text (install commands, guidance) uses compact typography instead of
+  scrollbars.
+- Fixed children are budgeted against the client height (920px window ⇒ ~808px
+  page area): pages that exceeded the budget were refit (Environment: single-row
+  host/target row, 9.5 pt monospace install list; Validation: one-line header,
+  tighter guidance). Minimum window 1024×800 is the floor below which dense
+  pages would squeeze — raised deliberately in #18.
+- `LivePlotPanel` keeps its matplotlib figure in sync with the widget's pixel
+  size (`resizeEvent` → `set_size_inches` + `tight_layout()` + redraw) — charts
+  fill the card at any size and stay crisp.
+- Case Setup uses internal sub-tabs (identity/physics · mesh & run · function
+  objects) so a 1400px-tall form fits an 800px window.
+- Screenshots are captured offscreen in CI (`screenshots` workflow) and committed
+  to the repo; they are pixel captures, never mock-ups.

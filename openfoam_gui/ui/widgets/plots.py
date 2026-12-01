@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+from PySide6.QtWidgets import QSizePolicy
 
 from openfoam_gui.casegen.logparse import SolverLog
 
@@ -20,12 +21,29 @@ def style_axes(ax, title: str) -> None:
 
 
 class LivePlotPanel(FigureCanvas):
+    """Live convergence plots that EXPAND with the page card (no fixed pixel size).
+
+    The figure is kept in sync with the widget's actual pixel size on every
+    resize, so nothing ever gets clipped and the charts always render crisp at
+    the current window size. A small minimum keeps dense layouts flexible.
+    """
+
     def __init__(self, parent=None):
-        self.figure = Figure(figsize=(11.5, 6.5), dpi=100)
+        self.figure = Figure(figsize=(8.0, 4.5), dpi=100)
         self.figure.patch.set_facecolor("#ffffff")
         super().__init__(self.figure)
         self.setParent(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumSize(280, 200)
         self._build_empty()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        width, height = event.size().width(), event.size().height()
+        if width > 50 and height > 50:
+            self.figure.set_size_inches(width / 100.0, height / 100.0, forward=False)
+            self.figure.tight_layout()
+            self.draw()
 
     def _build_empty(self) -> None:
         self.figure.clear()

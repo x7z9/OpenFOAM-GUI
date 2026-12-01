@@ -24,9 +24,9 @@ through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and config
 (usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
 run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
-- `OpenFOAM-GUI-1.3.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.3.0-windows-x64.exe` — single-file portable, no install
-- `OpenFOAM-GUI-1.3.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.4.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.4.0-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.4.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is installed **automatically**.
 The `.deb` postinst adds the official Foundation repository
@@ -37,8 +37,8 @@ finished for you — no manual install. Opt out with `AUTO_INSTALL_OPENFOAM=0` i
 `/etc/default/openfoam-gui`, or toggle it off in **Settings → Automatically install OpenFOAM
 Foundation v14**. OpenFOAM is not redistributed inside this package.
 
-- `sudo dpkg -i openfoam-gui_1.3.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.3.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.4.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.4.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 Full log of the automatic install: `/var/log/openfoam-gui-provision.log`.
@@ -172,6 +172,7 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
 ![Run](docs/screenshots/05-run.png)
 ![Monitor](docs/screenshots/06-monitor.png)
 ![Validation](docs/screenshots/04-validation.png)
+![Terminal](docs/screenshots/07-terminal.png)
 
 ## Requirements
 

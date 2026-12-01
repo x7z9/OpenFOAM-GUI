@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
-    QFormLayout,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -44,39 +43,42 @@ class EnvironmentPage(QWidget):
 
         self.setObjectName("root")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 14, 22, 14)
-        layout.setSpacing(12)
+        layout.setContentsMargins(22, 10, 22, 10)
+        layout.setSpacing(8)
 
         layout.addWidget(PageHeader(
             "Environment & Runtime",
-            "Detect and verify the OpenFOAM Foundation v14 installation. On Windows, "
-            "OpenFOAM runs inside WSL2 + Ubuntu — this application drives it through wsl.exe. "
-            "OpenCFD / OpenFOAM.com builds are never used as a fallback.",
+            "Detect, install and verify the official OpenFOAM Foundation v14 — "
+            "native Linux, or WSL2 + Ubuntu on Windows.",
         ))
 
         # ---------------------------------------------------------- host card
-        host_card = Card("Execution target", "Where OpenFOAM commands will run.")
-        host_form = QFormLayout()
-        host_form.setHorizontalSpacing(24)
-        host_form.setVerticalSpacing(10)
+        host_card = Card("Execution target")
+        host_form = QHBoxLayout()
+        host_form.setHorizontalSpacing(14)
+        host_form.setVerticalSpacing(6)
+        caption_style = (
+            "font-size: 11px; color:#64748b; letter-spacing: 0.04em;"
+            " text-transform: uppercase;"
+        )
+        host_caption = QLabel("Host platform")
+        host_caption.setStyleSheet(caption_style)
         self.host_value = QLabel(f"{ctx.host.detail} ({ctx.host.release})")
         self.host_value.setStyleSheet("color:#0f172a; font-weight:600;")
-        host_form.addRow("Host platform", self.host_value)
-
+        target_caption = QLabel("OpenFOAM target")
+        target_caption.setStyleSheet(caption_style)
         self.target_combo = QComboBox()
-        self.target_combo.setMinimumWidth(280)
-        refresh_btn = QPushButton()
-        refresh_btn.setText("Refresh distros")
+        self.target_combo.setMinimumWidth(220)
+        refresh_btn = QPushButton("Refresh distros")
         refresh_btn.setToolTip("Re-enumerate WSL distributions (Windows only)")
         refresh_btn.clicked.connect(self._populate_distros)
-
-        target_row = QHBoxLayout()
-        target_row.addWidget(self.target_combo, 1)
+        host_form.addWidget(host_caption)
+        host_form.addWidget(self.host_value)
+        host_form.addSpacing(10)
+        host_form.addWidget(target_caption)
+        host_form.addWidget(self.target_combo, 1)
         if ctx.is_windows_host():
-            target_row.addWidget(refresh_btn)
-        target_widget = QWidget()
-        target_widget.setLayout(target_row)
-        host_form.addRow("OpenFOAM target", target_widget)
+            host_form.addWidget(refresh_btn)
         host_card.add_layout(host_form)
 
         self.wsl_help = QLabel(
@@ -105,8 +107,8 @@ class EnvironmentPage(QWidget):
 
         # ------------------------------------------------------ detection card
         detect_card = Card("OpenFOAM Foundation v14 — verification",
-                           "Checks /opt/openfoam14/etc/bashrc, sources it, and requires "
-                           "WM_PROJECT_VERSION == 14. Every probe is shown verbatim.")
+                           "Verifies /opt/openfoam14/etc/bashrc · "
+                           "WM_PROJECT_VERSION = 14 · probes shown verbatim.")
         self.detect_button = QPushButton("Detect OpenFOAM 14")
         self.detect_button.setObjectName("primary")
         self.detect_button.clicked.connect(self._run_detection)
@@ -133,7 +135,7 @@ class EnvironmentPage(QWidget):
         self.tools_table.setHorizontalHeaderLabels(["Tool", "Resolved path"])
         self.tools_table.verticalHeader().setVisible(False)
         self.tools_table.horizontalHeader().setStretchLastSection(True)
-        self.tools_table.setMinimumHeight(120)
+        self.tools_table.setMinimumHeight(96)
         self.tools_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         detect_card.add_widget(self.tools_table, 1)
 
@@ -155,22 +157,22 @@ class EnvironmentPage(QWidget):
         # -------------------------------------------------------- install card
         self.install_card = Card(
             "Install OpenFOAM 14 (official Foundation packages)",
-            "These are the exact commands from openfoam.org/download/14-ubuntu. The application "
-            "never substitutes another repository or version. Commands requiring sudo are run "
-            "only with your approval; nothing is installed silently.",
+            "Exact commands from openfoam.org — refuses anything else; sudo only with your approval.",
         )
         steps = official_install_steps()
         steps_text = "\n".join(f"{i + 1}. {step.title}\n     {step.command}" for i, step in enumerate(steps))
         self.steps_view = QPlainTextEdit()
         self.steps_view.setReadOnly(True)
         self.steps_view.setPlainText(steps_text)
+        mono = QFont("DejaVu Sans Mono")
+        mono.setStyleHint(QFont.StyleHint.Monospace)
+        mono.setPointSizeF(9.5)
+        self.steps_view.setFont(mono)
         # no scrollbars — the full official command list is always visible
         self.steps_view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.steps_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         doc_lines = steps_text.count("\n") + 1
-        doc_extra = sum(1 for line in steps_text.split("\n") if len(line) > 88)
-        fit_height = max(120, (doc_lines + doc_extra) * 17 + 24)
-        self.steps_view.setFixedHeight(fit_height)
+        self.steps_view.setFixedHeight(doc_lines * 15 + 14)
         self.install_card.add_widget(self.steps_view)
 
         install_row = QHBoxLayout()
@@ -195,16 +197,18 @@ class EnvironmentPage(QWidget):
         layout.addWidget(self.install_card)
 
         # ----------------------------------------------------------- references
-        refs_card = Card("Official references")
-        refs_layout = QHBoxLayout()
+        refs_row = QHBoxLayout()
+        refs_row.setContentsMargins(4, 0, 4, 0)
+        refs_caption = QLabel("Official references")
+        refs_caption.setStyleSheet(caption_style)
+        refs_row.addWidget(refs_caption)
         for label, url in REFERENCE_URLS.items():
             btn = QPushButton(label)
             btn.setObjectName("link")
             btn.clicked.connect(lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
-            refs_layout.addWidget(btn)
-        refs_layout.addStretch(1)
-        refs_card.add_layout(refs_layout)
-        layout.addWidget(refs_card)
+            refs_row.addWidget(btn)
+        refs_row.addStretch(1)
+        layout.addLayout(refs_row)
 
         ctx.signals.environment_changed.connect(self._apply_detection)
         self.ctx.bridge.finished.connect(self._on_detect_finished)

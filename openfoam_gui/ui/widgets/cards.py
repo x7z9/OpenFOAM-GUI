@@ -91,10 +91,10 @@ class StatTile(QFrame):
         super().__init__(parent)
         self.setObjectName("card")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(4)
+        layout.setContentsMargins(14, 9, 14, 9)
+        layout.setSpacing(3)
         self.value_label = QLabel(value)
-        self.value_label.setStyleSheet("font-size: 20px; font-weight: 700; color: #0f172a;")
+        self.value_label.setStyleSheet("font-size: 18px; font-weight: 700; color: #0f172a;")
         self.caption_label = QLabel(caption)
         self.caption_label.setStyleSheet(
             "font-size: 11px; color: #64748b; letter-spacing: 0.04em; text-transform: uppercase;")
