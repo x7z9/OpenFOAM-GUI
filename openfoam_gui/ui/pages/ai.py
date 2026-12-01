@@ -60,34 +60,29 @@ class AILabPage(QWidget):
 
         self.setObjectName("root")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 14, 22, 14)
-        layout.setSpacing(12)
+        layout.setContentsMargins(22, 12, 22, 12)
+        layout.setSpacing(8)
 
         layout.addWidget(PageHeader(
             "AI Lab",
-            "Chat with a CFD assistant that knows the OpenFOAM Foundation v14 workflow. "
-            "Out of the box, click Quick Connect for a private local assistant (free, no key), "
-            "or paste any real API key — OpenAI, Azure, Anthropic, Groq, OpenRouter and more. "
-            "Nothing leaves this machine unless you press Send.",
+            "CFD assistant for OpenFOAM Foundation v14 — Quick Connect for a free local assistant, "
+            "or paste any real API key. Nothing leaves this machine unless you press Send.",
         ))
 
         self.privacy_banner = Banner(
-            "Privacy: the AI Lab is the only network-enabled component. Your key is stored in "
-            "<config-dir>/ai_secrets.json (permissions 0600). "
-            "Case context is attached only if you tick the box. "
-            "No key → no network calls, ever.",
+            "Privacy: only this page touches the network. Key stored in <config-dir>/ai_secrets.json (0600). "
+            "Case context is attached only if you tick the box.",
             "info",
         )
         layout.addWidget(self.privacy_banner)
 
         # ------------------------------------------------------------ config
         config_card = Card("Provider & key",
-                           "Any OpenAI-compatible API, Azure OpenAI, or Anthropic Claude natively — "
-                           "or a custom endpoint. Quick Connect wires up a free local assistant. "
-                           "The model name can be edited; leave the key field empty to keep the stored one.")
+                           "Any OpenAI-compatible API, Azure OpenAI, Anthropic Claude, or a custom endpoint. "
+                           "Leave the key field empty to keep the stored key.")
         form = QFormLayout()
         form.setHorizontalSpacing(18)
-        form.setVerticalSpacing(8)
+        form.setVerticalSpacing(6)
 
         self.provider_combo = QComboBox()
         for key, spec in ai.PROVIDERS.items():
@@ -126,28 +121,23 @@ class AILabPage(QWidget):
         config_card.add_layout(form)
 
         buttons = QHBoxLayout()
+        buttons.setSpacing(8)
         self.save_button = QPushButton("Save")
         self.save_button.setObjectName("primary")
         self.save_button.clicked.connect(self._save)
         self.test_button = QPushButton("Test connection")
         self.test_button.clicked.connect(self._test_connection)
-        buttons.addWidget(self.save_button)
-        buttons.addWidget(self.test_button)
-        buttons.addStretch(1)
-        config_card.add_layout(buttons)
-
-        quick_row = QHBoxLayout()
-        self.quick_button = QPushButton("⚡ Quick Connect — local assistant (free, private, one click)")
+        self.quick_button = QPushButton("⚡ Quick Connect (free, private)")
         self.quick_button.setObjectName("primary")
         self.quick_button.setToolTip(
-            "Installs nothing: needs Ollama on this machine. Starts the local server, "
-            "downloads the llama3.2 model once (~2 GB), verifies it, and selects it for you.")
+            "One click: finds Ollama on this machine, starts the local server, "
+            "downloads the llama3.2 model once (~2 GB), verifies it, and selects it.")
         self.quick_button.clicked.connect(self._quick_connect)
-        self.quick_status = QLabel("")
-        self.quick_status.setStyleSheet("color:#15803d; font-size:12px;")
-        quick_row.addWidget(self.quick_button)
-        quick_row.addWidget(self.quick_status, 1)
-        config_card.add_layout(quick_row)
+        buttons.addWidget(self.save_button)
+        buttons.addWidget(self.test_button)
+        buttons.addWidget(self.quick_button)
+        buttons.addStretch(1)
+        config_card.add_layout(buttons)
 
         self.key_status = QLabel("")
         self.key_status.setStyleSheet("color:#475569; font-size:12px;")
@@ -156,8 +146,7 @@ class AILabPage(QWidget):
 
         # ------------------------------------------------------------- chat
         chat_card = Card("Chat",
-                         "Enter sends (Ctrl+Enter also works). "
-                         "Answers come from the provider you configured.")
+                         "Enter sends (Ctrl+Enter works). Answers come from your provider.")
         presets = QHBoxLayout()
         for label, text in _PRESETS:
             button = QPushButton(label)
@@ -170,7 +159,7 @@ class AILabPage(QWidget):
         self.transcript = QPlainTextEdit()
         self.transcript.setReadOnly(True)
         self.transcript.setPlaceholderText("The conversation will appear here…")
-        self.transcript.setMinimumHeight(140)
+        self.transcript.setMinimumHeight(96)
         chat_card.add_widget(self.transcript, 1)
 
         input_row = QHBoxLayout()
@@ -304,8 +293,7 @@ class AILabPage(QWidget):
 
     def _quick_connect(self):
         self.quick_button.setEnabled(False)
-        self.quick_button.setText("Setting up local AI… (first run downloads ~2 GB)")
-        self.quick_status.setText("")
+        self.quick_button.setText("Setting up local AI…")
         self.error_banner.setVisible(False)
         self.ctx.bridge.run("ai-quickconnect", ai.quick_connect, ai.OLLAMA_DEFAULT_MODEL)
 
@@ -377,7 +365,7 @@ class AILabPage(QWidget):
     def _on_bridge_finished(self, job_id: str, result) -> None:
         if job_id == "ai-quickconnect":
             self.quick_button.setEnabled(True)
-            self.quick_button.setText("⚡ Quick Connect — local assistant (free, private, one click)")
+            self.quick_button.setText("⚡ Quick Connect (free, private)")
             if isinstance(result, Exception):
                 self._show_error(f"Quick Connect failed: {result}")
                 return
@@ -394,7 +382,7 @@ class AILabPage(QWidget):
             self.base_url_edit.setText("")
             self.key_edit.setText("")
             self._load()
-            self.quick_status.setText(
+            self.key_status.setText(
                 f"✓ Local assistant ready — {result['model']} on 127.0.0.1:11434. Press Send to chat.")
             return
         if job_id == "ai-test":
