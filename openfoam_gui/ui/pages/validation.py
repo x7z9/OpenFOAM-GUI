@@ -42,14 +42,12 @@ class ValidationPage(QWidget):
 
         self.setObjectName("root")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 14, 22, 14)
-        layout.setSpacing(12)
+        layout.setContentsMargins(22, 10, 22, 10)
+        layout.setSpacing(8)
 
         layout.addWidget(PageHeader(
             "Validation",
-            "Static case checks: structure, dictionary syntax, dimensions, boundary-condition and "
-            "patch consistency, pressure anchoring, numerics cross-checks — plus mesh quality and "
-            "solver-log evidence when available.",
+            "Static checks — nothing runs the solver; mesh and solver-log evidence included when present.",
         ))
 
         self.no_case = Banner("No case is open — create or open one first.", "warning")
@@ -112,7 +110,7 @@ class ValidationPage(QWidget):
             "Solver log (optional) — Courant > 1, residuals not converged, missing End marker"
         )
         text.setWordWrap(True)
-        text.setStyleSheet("font-size: 10px; color:#475569; font-family: monospace;")
+        text.setStyleSheet("font-size: 10px; color:#475569; font-family: monospace; line-height: 125%;")
         guidance.add_widget(text)
         layout.addWidget(guidance)
         # BC/checks table expands — no trailing stretch
