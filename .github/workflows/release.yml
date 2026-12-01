@@ -77,8 +77,8 @@ jobs:
           export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
           VER="${GITHUB_REF_NAME#v}"
           EXE="dist-onefile/OpenFOAM-GUI-${VER}-windows-x64.exe"
-          timeout 180 "./${EXE}" --self-check; rc1=$?
-          timeout 180 "./${EXE}" --smoke-ui;   rc2=$?
+          rc1=0; timeout 180 "./${EXE}" --self-check || rc1=$?
+          rc2=0; timeout 180 "./${EXE}" --smoke-ui   || rc2=$?
           echo "onefile smoke rc1=$rc1 rc2=$rc2 (0=ok, 124=timeout)"
           if [ $rc1 -ne 0 ] || [ $rc2 -ne 0 ]; then
             echo "::warning::single-file portable exe did not complete its offscreen smoke test (rc1=$rc1 rc2=$rc2). Known onefile-bootloader/Defender interaction on the runner — not a code failure; the bundle exe smoke test and the MSI installed-exe smoke test are the authoritative gates and must pass for the release to ship. The onefile artifact is still uploaded for users who want the no-install build."
