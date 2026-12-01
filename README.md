@@ -180,6 +180,7 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
 ![Monitor](docs/screenshots/06-monitor.png)
 ![Validation](docs/screenshots/04-validation.png)
 ![Terminal](docs/screenshots/07-terminal.png)
+![AI Lab — Quick Connect for a free, private local assistant](docs/screenshots/08-ai-lab.png)
 
 ## Requirements
 
