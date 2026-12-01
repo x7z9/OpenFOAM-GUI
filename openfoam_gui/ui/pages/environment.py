@@ -55,8 +55,8 @@ class EnvironmentPage(QWidget):
         # ---------------------------------------------------------- host card
         host_card = Card("Execution target")
         host_form = QHBoxLayout()
-        host_form.setHorizontalSpacing(14)
-        host_form.setVerticalSpacing(6)
+        host_form.setSpacing(14)
+        host_form.setContentsMargins(0, 0, 0, 0)
         caption_style = (
             "font-size: 11px; color:#64748b; letter-spacing: 0.04em;"
             " text-transform: uppercase;"
