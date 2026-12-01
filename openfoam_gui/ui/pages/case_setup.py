@@ -303,8 +303,8 @@ class CaseSetupPage(QWidget):
         sec1.addStretch(1)
         sec2.addStretch(1)
         sec3.addStretch(1)
-        sections.addTab(tab1, "1 · Identity & physics")
-        sections.addTab(tab2, "2 · Mesh & run")
+        sections.addTab(tab1, "1 · Identity and physics")
+        sections.addTab(tab2, "2 · Mesh and run")
         sections.addTab(tab3, "3 · Function objects")
 
         left_col = QVBoxLayout()

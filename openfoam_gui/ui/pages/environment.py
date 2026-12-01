@@ -164,7 +164,13 @@ class EnvironmentPage(QWidget):
         self.steps_view = QPlainTextEdit()
         self.steps_view.setReadOnly(True)
         self.steps_view.setPlainText(steps_text)
-        self.steps_view.setMaximumHeight(190)
+        # no scrollbars — the full official command list is always visible
+        self.steps_view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.steps_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        doc_lines = steps_text.count("\n") + 1
+        doc_extra = sum(1 for line in steps_text.split("\n") if len(line) > 88)
+        fit_height = max(120, (doc_lines + doc_extra) * 17 + 24)
+        self.steps_view.setFixedHeight(fit_height)
         self.install_card.add_widget(self.steps_view)
 
         install_row = QHBoxLayout()
