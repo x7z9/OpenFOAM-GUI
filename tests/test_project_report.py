@@ -293,10 +293,16 @@ class TestReport:
         assert "No parsable solver log" in doc
 
     def test_html_is_escaped(self, tmp_path):
-        case = _make_case(tmp_path, name="<b>bold</b>")
-        doc = project_report.build_project_report_html(case)
+        # hostile text must not leak raw into the document; exercise both the
+        # extras path and the case-name path (case name may not contain the
+        # characters Windows forbids, so use "&" there)
+        case = _make_case(tmp_path, name="A & B")
+        extras = {"OpenFOAM GUI session": [("<b>bold</b>", "1 < 2 & 3 > 2")]}
+        doc = project_report.build_project_report_html(case, extras=extras)
+        assert "A &amp; B" in doc
         assert "<b>bold</b>" not in doc
         assert "&lt;b&gt;bold&lt;/b&gt;" in doc
+        assert "1 &lt; 2 &amp; 3 &gt; 2" in doc
 
     def test_inventory_lists_files(self, tmp_path):
         case = _make_case(tmp_path)
