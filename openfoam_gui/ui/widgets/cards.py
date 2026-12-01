@@ -19,7 +19,7 @@ class Card(QFrame):
         self.setProperty("class", "card")
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(16, 12, 16, 12)
-        self.layout_.setSpacing(8)
+        self.layout_.setSpacing(6)
         if title:
             label = QLabel(title)
             label.setProperty("class", "cardTitle")
