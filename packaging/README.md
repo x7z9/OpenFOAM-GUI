@@ -12,7 +12,7 @@ shipped unsigned, with a loud warning in the log — see SIGNING.md).
 | Artifact | Built by | Verified by (CI, on the tagged commit) |
 |---|---|---|
 | `OpenFOAM-GUI-<v>-windows-x64.msi` | WiX v5 (`dotnet tool wix`) from the PyInstaller bundle; `packaging/make_wxs.py` generates the `.wxs` | Silent install (`msiexec /qn`) on windows-latest → installed `openfoam-gui.exe` runs `--self-check` + `--smoke-ui` (offscreen) → silent uninstall |
-| `OpenFOAM-GUI-<v>-windows-x64.exe` | PyInstaller `--onefile --windowed` | Same two checks on the exe itself |
+| `OpenFOAM-GUI-<v>-windows-x64.exe` | PyInstaller **onefile spec** (`packaging/openfoam-gui-onefile.spec`, same Analysis as the bundle) | Hard size gate (≥ 30 MB — catches a onefile built without its runtime) + a bounded, non-gating offscreen probe; the bundle + MSI gates remain authoritative |
 | `OpenFOAM-GUI-<v>-windows-x64.zip` | `mkzip` of the one-dir bundle | One-dir bundle passes the same two checks |
 | `openfoam-gui_<v>_amd64.deb` | `packaging/linux/build_deb.sh` (dpkg-deb) | `sudo dpkg -i` on Ubuntu 24.04 → `openfoam-gui` on PATH runs `--self-check` + `--smoke-ui` |
 | `openfoam-gui-<v>-linux-x64.tar.gz` | tar of the bundle + `install.sh` | One-dir bundle passes the same two checks; `install.sh` does a user-level (`~/.local`) install |
@@ -38,6 +38,11 @@ What the two smoke commands prove and what they do not:
 - `app_entry.py` — PyInstaller entry (`openfoam_gui.app:main`).
 - `openfoam-gui.spec` — one-dir spec (Linux + Windows). Build from repo root:
   `pyinstaller packaging/openfoam-gui.spec --noconfirm`.
+- `openfoam-gui-onefile.spec` — portable single-file exe (Windows). Same Analysis as
+  the one-dir spec; onefile output. Build with:
+  `OPENFOAM_GUI_ONEFILE_NAME=OpenFOAM-GUI-<v>-windows-x64 pyinstaller packaging/openfoam-gui-onefile.spec --noconfirm --distpath dist-onefile`.
+  NOTE: the pre-v1.5.1 command-line onefile build produced a ~7.9 MB exe missing its
+  runtime; v1.5.1 both rebuilds it from this spec and hard-gates the size in CI.
 - `openfoam-gui.desktop` — freedesktop entry (installed by the `.deb` and `install.sh`).
 - `assets/` — application icon (PNG/ICO, drawn in-repo; MIT).
 - `make_wxs.py` — generates `packaging/windows/Product.wxs` for WiX (one
