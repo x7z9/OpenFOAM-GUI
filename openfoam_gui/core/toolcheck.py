@@ -93,7 +93,7 @@ EXTERNAL_TOOLS: list[ToolSpec] = [
     ),
 ]
 
-# Dev packages needed to compile OpenFOAM v14 from source (see third_party/).
+# Dev packages needed to compile OpenFOAM v14 from source (see openfoam/).
 BUILD_DEPS: list[ToolSpec] = [
     ToolSpec(
         "g++",

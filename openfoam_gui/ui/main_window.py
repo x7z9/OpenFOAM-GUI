@@ -29,6 +29,7 @@ from openfoam_gui.ui.pages.predict import PredictPage
 from openfoam_gui.ui.pages.reports import ReportsPage
 from openfoam_gui.ui.pages.run import RunPage
 from openfoam_gui.ui.pages.settings import SettingsPage
+from openfoam_gui.ui.pages.terminal import TerminalPage
 from openfoam_gui.ui.pages.tools import ToolCheckPage
 from openfoam_gui.ui.pages.validation import ValidationPage
 from openfoam_gui.ui.theme import APP_STYLE
@@ -46,6 +47,7 @@ PAGE_TITLES = {
     "monitor": "Monitor",
     "post": "Post-processing & Export",
     "tools": "Tool Check & Install",
+    "terminal": "Terminal",
     "reports": "Data & Reports",
     "predict": "Predict (Machine Learning)",
     "ai": "AI Lab — CFD chat",
@@ -89,6 +91,7 @@ class MainWindow(QMainWindow):
             "monitor": MonitorPage(self.ctx),
             "post": PostPage(self.ctx),
             "tools": ToolCheckPage(self.ctx),
+            "terminal": TerminalPage(self.ctx),
             "reports": ReportsPage(self.ctx),
             "predict": PredictPage(self.ctx),
             "ai": AILabPage(self.ctx),

@@ -113,7 +113,7 @@ class ToolCheckPage(QScrollArea):
         # ------------------------------------------- build dependencies card
         bd_card = Card("Build dependencies (only to compile OpenFOAM from source)",
                        "Not needed to run the app — openfoam14 ships binaries. Needed if you "
-                       "intend to build the vendored source in third_party/. "
+                       "intend to build the vendored source in openfoam/. "
                        "Official Ubuntu packages only.")
         self.bd_table, self.bd_status = self._make_table()
         bd_card.add_widget(self.bd_table)

@@ -26,7 +26,7 @@ here first when changing course.
 | Language | Python ≥ 3.10 | v14 is C++-centric; Python is the sanctioned glue for GUIs and the ABI is stable for Qt wheels. |
 | GUI toolkit | PySide6 (LGPL) | Mature, themable, fast offscreen rendering for CI smoke tests. LGPL compatible with MIT app code. |
 | Plots | matplotlib (Agg/Qt) | Renders server-side style plots without a display; exports PNG directly. |
-| Layout | `src/` layout, setuptools | Prevents importing from CWD; editable install = real install. |
+| Layout | flat layout (`openfoam_gui/` at repository root), setuptools | Single main folder; the installed package is importable from the repo root. |
 | Tests | pytest + pytest-qt | Offscreen (`QT_QPA_PLATFORM=offscreen`) so CI runs UI tests headlessly. |
 | Lint | ruff | Single tool for pyflakes/pycodestyle/isort/bugbear subset; line-length 110. |
 
@@ -60,11 +60,12 @@ Windows:  wsl.exe [-d <distro>] -- bash -lc 'cd <posix case path> && . bashrc &&
 ## 4. Module map
 
 ```
-src/openfoam_gui/
+openfoam_gui/
   app.py / __main__.py       entry: --self-check, --page, console script
   core/
     commands.py              allowlist, quoting, argv construction (linux + wsl)
     openfoam.py              detection, official install steps, WSL dispatch
+    terminal.py              TerminalSession: PosixPtySession (Linux pty) + PipeSession (WSL/Windows) — no Qt
     runner.py                ProcessJob: threads, pumps, timeout, cancel, result
     settings.py              XDG config, atomic save, corruption self-heal
     workspace.py             case root, name sanitisation, recent cases, case_solver()
@@ -84,7 +85,7 @@ src/openfoam_gui/
     theme.py icons.py        light palette, painted line icons
     widgets/                 Card/Banner/StatTile/ElidedLabel, ConsoleWidget,
                              LivePlotPanel, StepNav
-    pages/                   one page per workflow step (see below)
+    pages/                   one page per workflow step (+ terminal.py)
     main_window.py           sidebar + stack + status bar + menus
     context.py               AppContext (settings, jobs, signals) — no widgets!
     jobbridge.py             QThread bridge: ProcessJob → Qt signals
@@ -93,11 +94,38 @@ src/openfoam_gui/
 ### Page inventory and navigation
 
 `environment → case → mesh → models → validation → run → monitor → post`
-(+ `settings`). Pages never reach into each other; cross-page communication is
+(+ `tools`, `terminal`, `reports`, `predict`, `ai`, `settings`). Pages never reach into each other; cross-page communication is
 via `ContextSignals` (`navigate_to(str)`, `case_changed`, `job_*`, …). The
 sidebar badge states (pending/done) are derived from context truth: environment
 probe OK, case set, mesh OK verdict, config set, validation OK, run succeeded,
 log contains iterations, postProcessing exists — not from "the user clicked".
+
+## 4a. Embedded terminal
+
+Two session classes in `core/terminal.py` behind one small interface
+(`read_available` / `write` / `is_alive` / `terminate`), both Qt-free so the
+logic is unit-testable:
+
+- **`PosixPtySession`** — Linux/macOS. `fork()` + `setsid()` + `TIOCSCTTY`
+  on a real pseudo-terminal (`pty.openpty`), child `execvpe`s the user's
+  `$SHELL -i`. Full tty semantics: line editing, job control, Ctrl+C/Ctrl+D,
+  arrow-key history.
+- **`PipeSession`** — Windows. Drives `wsl.exe -d <distro> -- bash -l` over
+  stdio pipes with a daemon reader thread (same pattern as
+  `runner.ProcessJob`). No tty semantics — the UI says so and disables
+  nothing; line commands work.
+
+The UI (`ui/pages/terminal.py`) is a `QPlainTextEdit` dark surface with key
+translation: PTY mode forwards escape sequences (Up/Down/Left/Right), ^C/^D/^L
+pass through; pipe mode provides a local line editor (echo, backspace) so
+half-typed WSL commands behave. Input never goes through `os.system` or
+`shell=True`; `wsl.exe` gets an argv vector. If no shell can start (e.g.
+Windows without WSL2), the page explains exactly what to install — it never
+pretends to be a shell.
+
+Safety: the terminal is a **real shell with the user's privileges** by design.
+It is not sandboxed, proxied, or network-restricted — like any terminal. No
+output leaves the machine; no telemetry is attached.
 
 ## 5. Key invariants (do not violate)
 
@@ -159,6 +187,8 @@ log contains iterations, postProcessing exists — not from "the user clicked".
 
 ## 9. v1.2.0 additions (tools & install, reports, ML prediction, AI chat)
 
+(All paths are repository-relative; the flat layout is documented in §2.)
+
 Four new sidebar pages under a TOOLS section; the 8-step workflow is unchanged.
 
 - **Tool Check & Install** (`ui/pages/tools.py`, `core/toolcheck.py`, `core/venv.py`):
@@ -189,6 +219,28 @@ Cross-cutting: `pytest tests/test_reports_predict_ai.py` covers the
 non-Qt logic of the above (dataset building, train/load/predict round-trip,
 key storage permissions, payload shapes against a mocked transport, probe
 parsing). Qt-dependent construction/navigation is the CI smoke test's job.
+## 9a. Embedded terminal page (post-v1.2.0, v1.3.0)
+
+`ui/pages/terminal.py` adds a **Terminal** entry to the TOOLS sidebar section
+(between Tool Check and Data & Reports). It reuses nothing from the read-only
+`ConsoleWidget`; input handling is its own key translation on top of
+`core/terminal.py` (see §4a). Design notes:
+
+- Output is polled on a 40 ms `QTimer` (`read_available`), so there is no
+  Qt↔thread entanglement and no signal storms.
+- PTY mode: keystrokes become child bytes (`\x03`, `\x7f`, `\x1b[A`…); the
+  kernel/bash line discipline echoes and edits. Ctrl+C with a selection copies
+  instead of interrupting; Ctrl+L clears scrollback locally and forwards `^L`.
+- Pipe mode: a local line buffer provides echo/backspace/history-free line
+  editing; the UI warns that full-screen programs won't render.
+- "Current case" button restarts the session in the open case; Home restarts
+  in `$HOME`; the ended banner appears when the shell exits.
+
+Verified locally (2026-12-01): bash launched on a pty, `echo` with command
+substitution, `cd`/`pwd` round-trip, clean `exit`; 14 unit tests in
+`tests/test_terminal.py` (ANSI stripping, pipe round-trip, pty echo,
+terminate) all pass; offscreen smoke constructs and navigates the page in CI.
+
 ## 10. Complete project report (final workflow step)
 
 `core/project_report.py` builds a single self-contained HTML document for the
