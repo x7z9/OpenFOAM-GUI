@@ -48,10 +48,13 @@ class RunSample:
 
 
 def solver_logs(case: Path) -> list[Path]:
+    """Solver logs under <case>/logs: app-written ``*.log`` plus the OpenFOAM
+    convention ``log.<tool>`` (e.g. ``log.foamRun``) from manual runs."""
     logs_dir = case / "logs"
     if not logs_dir.is_dir():
         return []
-    return sorted(logs_dir.glob("*.log"))
+    found = {p for pattern in ("*.log", "log.*") for p in logs_dir.glob(pattern) if p.is_file()}
+    return sorted(found)
 
 
 def parse_solver_log(log_path: Path) -> SolverLog | None:
@@ -278,6 +281,12 @@ def build_ml_dataset(workspace: Path) -> dict:
 def _png_base64(fig) -> str:
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=110, bbox_inches="tight")
+    try:
+        import matplotlib.pyplot as plt
+
+        plt.close(fig)
+    except Exception:  # noqa: S110 — closing the figure is best-effort
+        pass
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 

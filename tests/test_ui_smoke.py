@@ -30,6 +30,13 @@ def window():
     win.deleteLater()
 
 
+def test_post_page_complete_report_button(window):
+    """Final step must expose the complete-project-report download."""
+    post = window.pages["post"]
+    assert hasattr(post, "project_report_btn")
+    assert post.project_report_btn.text()
+
+
 def test_main_window_constructs_and_shows(window):
     assert window.windowTitle().startswith("OpenFOAM GUI")
     assert window.stack.count() == len(window.pages)

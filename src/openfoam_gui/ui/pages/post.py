@@ -6,9 +6,10 @@ import csv
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QBuffer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QApplication,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -55,7 +56,166 @@ def mean_tail(series: list[float], fraction: float = 0.1, min_samples: int = 5) 
     return sum(tail) / len(tail)
 
 
-class PostPage(QScrollArea):
+WORKFLOW_SHOTS = [
+    ("environment", "Step 1 — Environment & Runtime"),
+    ("case", "Step 2 — Case Setup"),
+    ("mesh", "Step 3 — Geometry & Mesh"),
+    ("models", "Step 4 — Models & Boundary Conditions"),
+    ("validation", "Step 5 — Validation"),
+    ("run", "Step 6 — Run"),
+    ("monitor", "Step 7 — Monitor"),
+    ("post", "Step 8 — Post-processing & Export"),
+]
+
+
+class ProjectReportMixin:
+    """Complete-project-report download: session extras + step screenshots."""
+
+    def _report_extras(self) -> dict[str, list[tuple[str, str]]]:
+        ctx = self.ctx
+        rows: list[tuple[str, str]] = []
+
+        try:
+            env_ready = bool(ctx.environment_ready())
+        except Exception:
+            env_ready = False
+        rows.append((
+            "Environment",
+            "ready — OpenFOAM Foundation v14 verified" if env_ready
+            else "not verified in this session",
+        ))
+
+        cfg = getattr(ctx, "case_config", None)
+        if cfg is not None:
+            rows.append((
+                "Case configuration",
+                f"{cfg.name} · {cfg.simulation_type} · {cfg.ras_model} · "
+                f"{'steady' if cfg.run.steady else 'transient'} · "
+                f"endTime {cfg.run.end_time:g} · deltaT {cfg.run.delta_t:g} · "
+                f"writeInterval {cfg.run.write_interval} · "
+                f"fluid ν {cfg.nu():.3g} m²/s",
+            ))
+        else:
+            rows.append(("Case configuration", "not loaded this session"))
+
+        mq = getattr(ctx, "mesh_quality", None)
+        if mq is not None:
+            rows.append((
+                "Mesh (checkMesh)",
+                f"cells {mq.n_cells} · points {mq.n_points} · faces {mq.n_faces} · "
+                f"max non-orthogonality {mq.max_non_orthogonality} · "
+                f"max skewness {mq.max_skewness} · mesh_ok {mq.mesh_ok}",
+            ))
+        else:
+            rows.append(("Mesh (checkMesh)", "not checked this session"))
+
+        vr = getattr(ctx, "last_validation", None)
+        rows.append(("Validation", vr.verdict if vr is not None else "not run this session"))
+
+        rr = getattr(ctx, "last_run_result", None)
+        if rr is not None:
+            rows.append((
+                "Last run",
+                f"succeeded {rr.succeeded} · returncode {rr.returncode} · "
+                f"duration {rr.duration_s:.1f} s",
+            ))
+        else:
+            rows.append(("Last run", "not run this session"))
+
+        log = getattr(getattr(ctx, "log_parser", None), "log", None)
+        steps = len(getattr(log, "steps", []) or [])
+        rows.append((
+            "Monitor",
+            f"{steps} time levels parsed by the live monitor" if steps
+            else "no monitor data this session",
+        ))
+        return {"OpenFOAM GUI session (captured at report time)": rows}
+
+    def _capture_step_screenshots(self) -> tuple[list[tuple[str, bytes]], list[str]]:
+        """Grab the main window on each workflow step. Returns (shots, missing)."""
+        window = self.window()
+        pages = getattr(window, "pages", None)
+        navigate = getattr(window, "navigate_to", None)
+        if not isinstance(pages, dict) or not callable(navigate):
+            return [], ["all steps — main window not accessible from this widget"]
+
+        current_key = None
+        try:
+            stack = getattr(window, "stack", None)
+            if stack is not None:
+                current = stack.currentWidget()
+                current_key = next((key for key, page in pages.items() if page is current), None)
+        except Exception:
+            current_key = None
+
+        shots: list[tuple[str, bytes]] = []
+        missing: list[str] = []
+        for key, caption in WORKFLOW_SHOTS:
+            try:
+                navigate(key)
+                QApplication.processEvents()
+                QApplication.processEvents()
+                pixmap = window.grab()
+                if pixmap.isNull():
+                    missing.append(caption)
+                    continue
+                buffer = QBuffer()
+                buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+                pixmap.save(buffer, "PNG")
+                shots.append((caption, bytes(buffer.data())))
+                buffer.close()
+            except Exception as exc:
+                missing.append(f"{caption} ({exc})")
+        try:
+            navigate(current_key or "post")
+            QApplication.processEvents()
+        except Exception:  # noqa: S110 — restoring the previous page is best-effort
+            pass
+        return shots, missing
+
+    def _download_complete_report(self) -> None:
+        case = self.ctx.current_case
+        if case is None:
+            self.project_status.set_text("No case is open — create or open one first.", "warning")
+            return
+        default_dir = Path(case) / "reports"
+        try:
+            default_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            default_dir = Path(case)
+        suggestion = str(default_dir / f"{Path(case).name}-complete-report.html")
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, "Save complete project report", suggestion, "HTML files (*.html)")
+        if not chosen:
+            return
+        self.project_status.set_text("Building report — capturing screenshots…", "info")
+        shots, missing = self._capture_step_screenshots()
+        notes = [f"Screenshot not captured: {item}" for item in missing]
+        try:
+            from openfoam_gui.core import project_report
+
+            out = project_report.write_project_report(
+                Path(case),
+                Path(chosen),
+                extras=self._report_extras(),
+                screenshots=shots,
+                notes=notes,
+            )
+        except Exception as exc:
+            self.project_status.set_text(f"Report failed: {exc}", "danger")
+            return
+        try:
+            size_kb = out.stat().st_size / 1024.0
+            size_note = f"{size_kb:.0f} KB"
+        except OSError:
+            size_note = "size unknown"
+        shots_note = f"{len(shots)} screenshots" if shots else "no screenshots"
+        self.project_status.set_text(
+            f"Saved {size_note} · {shots_note} → {out}", "success")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(out)))
+
+
+class PostPage(ProjectReportMixin, QScrollArea):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
@@ -136,6 +296,33 @@ class PostPage(QScrollArea):
         self.action_status = Banner("", "info")
         export_card.add_widget(self.action_status)
         layout.addWidget(export_card)
+
+        # ------------------------------------- complete project report
+        project_card = Card("Complete project report")
+        project_desc = QLabel(
+            "One self-contained HTML download with the whole project — input details, "
+            "main parameters, the OpenFOAM case structure with property types, boundary "
+            "conditions, mesh summary, residual/force charts, a full file inventory and "
+            "screenshots of all eight workflow steps. Opens in any browser, prints to PDF "
+            "cleanly, needs no network."
+        )
+        project_desc.setWordWrap(True)
+        project_desc.setStyleSheet("font-size: 11px; color:#475569;")
+        project_card.add_widget(project_desc)
+        project_row = QHBoxLayout()
+        self.project_report_btn = QPushButton("📄 Download complete project report (HTML)…")
+        self.project_report_btn.setObjectName("primary")
+        self.project_report_btn.setToolTip(
+            "Builds one self-contained HTML file: inputs, parameters, case structure, "
+            "boundary conditions, mesh, results, file inventory and screenshots of every step."
+        )
+        self.project_report_btn.clicked.connect(self._download_complete_report)
+        project_row.addWidget(self.project_report_btn)
+        project_row.addStretch(1)
+        project_card.add_layout(project_row)
+        self.project_status = Banner("", "info")
+        project_card.add_widget(self.project_status)
+        layout.addWidget(project_card)
 
         # -------------------------------------------------------- FEA/FSI
         fea_card = Card("FEA / FSI coupling — optional, explicit, not bundled")
@@ -311,3 +498,4 @@ class PostPage(QScrollArea):
             "No forceCoeffs output found — enable the forceCoeffs function object in Case Setup.",
             "warning",
         )
+

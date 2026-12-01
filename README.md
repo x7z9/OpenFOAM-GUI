@@ -133,6 +133,11 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   self-contained HTML report for sharing, a dataset CSV of all your runs for
   ML, and `foamToVTK` conversion for ParaView. Everything lands under
   `<case>/reports/` or `<workspace>/.ml/` — all files, no fabricated numbers.
+- **Complete project report** (final step) — one self-contained HTML download
+  with everything about the case: input details, main parameters, the
+  OpenFOAM case structure with file/property types, boundary conditions,
+  mesh summary, residual/force charts, a full file inventory — plus
+  screenshots of all eight workflow steps, captured by the app itself.
 - **Python environment** — the ML/analysis packages (numpy, matplotlib, pandas,
   scikit-learn, scipy, pyvista) live in an **isolated venv** inside your
   workspace (`<workspace>/.venv`), installed with one click from the Tool Check
