@@ -18,7 +18,7 @@ OpenFOAM GUI is a desktop application for **OpenFOAM Foundation v14** cases. It:
   Without a key it makes zero network requests of any kind;
 - runs OpenFOAM **locally** (natively on Linux; inside WSL2 on Windows);
 - executes external tools via argv vectors with validated inputs
-  (`src/openfoam_gui/core/commands.py`) — never through a shell;
+  (`openfoam_gui/core/commands.py`) — never through a shell;
 - is MIT-licensed; the complete source is public and auditable.
 
 ## Release integrity

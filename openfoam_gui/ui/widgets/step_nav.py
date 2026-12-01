@@ -21,6 +21,7 @@ STEPS: list[tuple[str, str, str]] = [
 # Non-workflow pages shown below the numbered steps (no completion badges).
 EXTRA_TOOLS: list[tuple[str, str]] = [
     ("tools", "Tool Check"),
+    ("terminal", "Terminal"),
     ("reports", "Data && Reports"),
     ("predict", "Predict (ML)"),
     ("ai", "AI Lab"),
@@ -39,6 +40,7 @@ TOOLTIPS = {
     "reports": "CSV per run, dataset CSV for ML, self-contained HTML report, foamToVTK",
     "predict": "Train on your own runs — predict final residuals / runtime early",
     "ai": "CFD assistant — bring your own API key (OpenAI, Claude, Groq, …) or Ollama",
+    "terminal": "Embedded shell — bash on a pty (Linux) / bash in WSL2 (Windows)",
 }
 
 class StepNav(QFrame):

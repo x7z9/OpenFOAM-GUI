@@ -41,11 +41,8 @@ openfoam-gui = "openfoam_gui.app:main"
 [project.gui-scripts]
 openfoam-gui-gui = "openfoam_gui.app:main"
 
-[tool.setuptools]
-package-dir = { "" = "src" }
-
 [tool.setuptools.packages.find]
-where = ["src"]
+include = ["openfoam_gui*"]
 
 [tool.ruff]
 line-length = 110
@@ -60,7 +57,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "E501"]  # asserts are how tests express expectations
-"src/openfoam_gui/casegen/templates.py" = ["E501"]  # dictionary templates mirror OpenFOAM syntax
+"openfoam_gui/casegen/templates.py" = ["E501"]  # dictionary templates mirror OpenFOAM syntax
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -190,6 +190,17 @@ def _draw_predict(p, path, s):
     _poly(p, path)
 
 
+def _draw_terminal(p, path, s):
+    # rounded frame with a chevron prompt and an underscore
+    path.addRoundedRect(s * 0.12, s * 0.16, s * 0.76, s * 0.68, 3.5, 3.5)
+    path.moveTo(s * 0.27, s * 0.37)
+    path.lineTo(s * 0.41, s * 0.50)
+    path.lineTo(s * 0.27, s * 0.63)
+    path.moveTo(s * 0.47, s * 0.63)
+    path.lineTo(s * 0.68, s * 0.63)
+    _poly(p, path)
+
+
 def _draw_ai(p, path, s):
     # spark inside a rounded square — "agent"
     path.addRoundedRect(s * 0.16, s * 0.16, s * 0.68, s * 0.68, 4.0, 4.0)
@@ -241,6 +252,7 @@ ICON_BUILDERS = {
     "reports": _draw_reports,
     "predict": _draw_predict,
     "ai": _draw_ai,
+    "terminal": _draw_terminal,
     "logo": _draw_logo,
 }
 

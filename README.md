@@ -129,6 +129,13 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   from source: g++, cmake, flex, bison, MPI, Scotch, METIS, CGAL, FFTW) and
   installs the missing ones with one click (official apt packages, elevated via
   pkexec/sudo/WSL-root; never anything else).
+- **Terminal** — a real shell inside the app, one sidebar click away. On Linux a
+  genuine pseudo-terminal runs `bash -i`: line editing, job control, arrow-key
+  history, Ctrl+C/Ctrl+D, interactive commands — exactly like a system terminal
+  (verified: `cd`, echo, pipelines all behave). On Windows it drives
+  `bash -l` inside your WSL2 distro over pipes (line commands; full-screen TUI
+  programs don't render). Starts in your open case, can jump to the workspace
+  or home, and interrupts/kills cleanly.
 - **Data & Reports** — CSV per run (residuals + forces + runtime), a
   self-contained HTML report for sharing, a dataset CSV of all your runs for
   ML, and `foamToVTK` conversion for ParaView. Everything lands under
@@ -198,8 +205,8 @@ for you — but the exact official instructions (embedded verbatim on the Enviro
 are: <https://openfoam.org/download/14-ubuntu/>
 
 The complete, unmodified upstream sources (OpenFOAM-14 and ThirdParty-14, GPLv3) are vendored
-inside this repository under `third_party/` for transparency and build-from-source use; see
-[third_party/README.md](third_party/README.md). The running application always uses the
+inside this repository under `openfoam/` for transparency and build-from-source use; see
+[openfoam/README.md](openfoam/README.md). The running application always uses the
 official Foundation binaries at `/opt/openfoam14`, not the vendored tree.
 
 ```bash
@@ -229,13 +236,37 @@ Windows: <https://openfoam.org/download/windows/> (WSL2 + Ubuntu, then the same 
 - Never embeds `functions` in `controlDict` (v14 reads `system/functions`).
 - Never commits a case to git, never phones home.
 
+## Repository structure
+
+One main folder — the repository itself — with every component neatly grouped
+inside it:
+
+```
+OpenFOAM-GUI/                  ← the one and only top-level folder
+├── README.md · LICENSE · SECURITY.md · pyproject.toml · requirements*.txt
+├── .github/workflows/         ← CI (lint, unit matrix, windows-unit, integration-v14) + release pipeline
+├── openfoam_gui/              ← the complete desktop application (Python, PySide6)
+│   ├── app.py · __main__.py   ← entry: console script, --self-check, --page
+│   ├── casegen/               ← case generation, validation, log/mesh/force parsing
+│   ├── core/                  ← OpenFOAM/WSL detection, process runner, settings,
+│   │                            reports, ML predict, AI client, terminal, provisioning
+│   └── ui/                    ← theme, icons, widgets, main window, pages/ (one per step)
+├── openfoam/                  ← vendored, unmodified OpenFOAM Foundation v14 sources (GPLv3)
+│   ├── OpenFOAM-14/           ← …for transparency & build-from-source; the app uses /opt/openfoam14
+│   └── ThirdParty-14/         ← …see openfoam/README.md (pristine snapshots, do not edit)
+├── tests/                     ← pytest suite (unit; UI smoke is CI/offscreen)
+├── docs/                      ← architecture, testing, ML-models survey, FEA/FSI boundary
+├── packaging/                 ← PyInstaller spec, WiX (.msi), .deb build, release notes, signing
+└── scripts/                   ← smoke_check.py (headless verification entry)
+```
+
 ## Development
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest tests/           # unit + offscreen UI tests (2 v14 integration tests skip unless v14 present)
-ruff check src tests    # lint (line-length 110, tests exempt from assert-lint)
+ruff check openfoam_gui tests    # lint (line-length 110, tests exempt from assert-lint)
 QT_QPA_PLATFORM=offscreen python scripts/smoke_check.py --ui
 ```
 
