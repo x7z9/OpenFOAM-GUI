@@ -1,12 +1,14 @@
 name: Screenshots
 
-# Captures docs/screenshots/*.png from the real UI, offscreen.
-# Dispatch manually when UI changes land; download the artifact and commit it.
+# Captures docs/screenshots/*.png from the real UI, offscreen, and commits
+# them to the branch `screenshots-capture` (open a PR from it afterwards).
+# Manual dispatch on main only; the dev sandbox has no libGL so captures
+# happen here, on a runner with the Qt system libraries installed.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   capture:
@@ -14,6 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -29,10 +33,18 @@ jobs:
       - name: Capture screenshots (offscreen)
         run: |
           QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1 \
-            python scripts/take_screenshots.py --outdir docs/screenshots-new
-      - name: Upload screenshots
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: docs/screenshots-new/*.png
-          if-no-files-found: error
+            python scripts/take_screenshots.py --outdir docs/screenshots
+      - name: Commit captures to screenshots-capture
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B screenshots-capture
+          git add docs/screenshots/*.png
+          if git diff --cached --quiet; then
+            echo "No screenshot changes to commit."
+            exit 0
+          fi
+          git commit -m "docs: re-capture UI screenshots (adaptive no-scroll layout)"
+          git push -f origin screenshots-capture
+          echo "pushed screenshots-capture"
