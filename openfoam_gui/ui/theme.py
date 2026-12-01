@@ -118,7 +118,6 @@ QProgressBar::chunk { background: #0e7490; border-radius: 4px; }
 
 /* ---------- splitter / scroll ---------- */
 QSplitter::handle { background: #e3e8f0; width: 1px; }
-QScrollArea { border: none; background: transparent; }
 QStatusBar { background: #ffffff; border-top: 1px solid #e3e8f0; color: #475569; font-size: 11px; }
 
 /* ---------- tabs ---------- */

@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Capture docs/screenshots/*.png from the real UI, offscreen, no network.
+
+Builds a synthetic demo cavity case + solver log in a temporary workspace,
+opens it in the main window, and grabs each documented page:
+
+    QT_QPA_PLATFORM=offscreen python scripts/take_screenshots.py
+
+CI runs this in the ``screenshots`` workflow (workflow_dispatch) on a runner
+with the Qt system libraries installed, because the development sandbox has
+no libGL. Screenshots are never fabricated — they are pixel captures of the
+live UI in the exact state described.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("MPLBACKEND", "Agg")
+os.environ.setdefault("OPENFOAM_GUI_DISABLE_AUTO_PROVISION", "1")
+
+PAGES = [
+    ("environment", "01-environment"),
+    ("case", "02-case-setup"),
+    ("models", "03-models"),
+    ("validation", "04-validation"),
+    ("run", "05-run"),
+    ("monitor", "06-monitor"),
+    ("terminal", "07-terminal"),
+]
+
+
+def _synth_solver_log(path: Path) -> None:
+    lines: list[str] = []
+    for step, t in enumerate([100, 200, 300, 400, 500, 600], start=1):
+        lines.append(f"Time = {t}\n\n")
+        for field in ("U", "p", "k", "omega"):
+            lines.append(
+                f"smoothSolver:  Solving for {field}, "
+                f"Initial residual = {9e-3 / step:.3e}, "
+                f"Final residual = {8e-5 / step:.3e}, No Iterations 3\n"
+            )
+        lines.append("Courant Number mean: 0.02 max: 0.9\n")
+        lines.append(
+            "continuity errors : sum local = 1e-14, global = 1e-05, cumulative = 2e-05\n"
+        )
+    lines.append("ExecutionTime = 12.5 s  ClockTime = 15 s\nEnd\n")
+    path.write_text("".join(lines), encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--outdir", default="docs/screenshots")
+    parser.add_argument("--width", type=int, default=1500)
+    parser.add_argument("--height", type=int, default=920)
+    args = parser.parse_args()
+
+    from PySide6.QtWidgets import QApplication
+
+    from openfoam_gui.casegen.generator import generate_case
+    from openfoam_gui.casegen.spec import CaseConfig
+    from openfoam_gui.ui.main_window import MainWindow
+
+    workspace = Path(tempfile.mkdtemp(prefix="openfoam-gui-shots-"))
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.ctx.settings.workspace = str(workspace)
+
+    case = generate_case(CaseConfig(name="demo_cavity"), workspace)
+    (case.root / "logs").mkdir(exist_ok=True)
+    _synth_solver_log(case.root / "logs" / "foamRun-demo.log")
+    window.ctx.set_case(case.root)
+    window.resize(args.width, args.height)
+    window.show()
+    app.processEvents()
+
+    validation = window.pages["validation"]
+    validation._run_checks()  # verdict banner shows real PASS/0 findings
+    app.processEvents()
+
+    monitor = window.pages["monitor"]
+    monitor.refresh()  # parses the synthetic log: residuals + charts
+    app.processEvents()
+
+    outdir = Path(args.outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    for key, name in PAGES:
+        window.navigate_to(key)
+        app.processEvents()
+        app.processEvents()  # flush layout + timers
+        pixmap = window.grab()
+        target = outdir / f"{name}.png"
+        pixmap.save(str(target))
+        print("saved", target)
+    window.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

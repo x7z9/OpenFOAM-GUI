@@ -18,14 +18,12 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -49,21 +47,17 @@ _PRESETS = [
 ]
 
 
-class AILabPage(QScrollArea):
+class AILabPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._history: list[ai.ChatMessage] = []
         self._pending: bool = False
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "AI Lab",
@@ -152,8 +146,8 @@ class AILabPage(QScrollArea):
         self.transcript = QPlainTextEdit()
         self.transcript.setReadOnly(True)
         self.transcript.setPlaceholderText("The conversation will appear here…")
-        self.transcript.setMinimumHeight(220)
-        chat_card.add_widget(self.transcript)
+        self.transcript.setMinimumHeight(140)
+        chat_card.add_widget(self.transcript, 1)
 
         input_row = QHBoxLayout()
         self.input_edit = QLineEdit()
@@ -170,8 +164,7 @@ class AILabPage(QScrollArea):
         input_row.addWidget(self.send_button)
         input_row.addWidget(self.clear_chat_button)
         chat_card.add_layout(input_row)
-        layout.addWidget(chat_card)
-        layout.addStretch(1)
+        layout.addWidget(chat_card, 1)
 
         self.error_banner = Banner("", "danger")
         self.error_banner.setVisible(False)

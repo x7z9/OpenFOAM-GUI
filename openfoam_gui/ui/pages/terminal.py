@@ -144,8 +144,8 @@ class TerminalPage(QWidget):
         self._session_dead_announced = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(14)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(10)
 
         layout.addWidget(PageHeader(
             "Terminal",
@@ -188,7 +188,7 @@ class TerminalPage(QWidget):
 
         # ---------------------------------------------------------- terminal
         self.view = TerminalView(self)
-        self.view.setMinimumHeight(430)
+        self.view.setMinimumHeight(240)
         layout.addWidget(self.view, 1)
 
         # ----------------------------------------------------------- actions

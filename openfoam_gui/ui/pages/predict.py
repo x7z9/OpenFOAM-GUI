@@ -15,13 +15,11 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -43,19 +41,15 @@ RESEARCH_BLURB = (
 )
 
 
-class PredictPage(QScrollArea):
+class PredictPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Predict",
@@ -89,9 +83,9 @@ class PredictPage(QScrollArea):
         self.runs_table.verticalHeader().setVisible(False)
         self.runs_table.horizontalHeader().setStretchLastSection(True)
         self.runs_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.runs_table.setMaximumHeight(170)
-        runs_card.add_widget(self.runs_table)
-        layout.addWidget(runs_card)
+        self.runs_table.setMinimumHeight(120)
+        runs_card.add_widget(self.runs_table, 1)
+        layout.addWidget(runs_card, 1)
 
         # ----------------------------------------------------------- train
         train_card = Card("2 · Train a model",
@@ -143,7 +137,6 @@ class PredictPage(QScrollArea):
         # ------------------------------------------------- research blurb
         research = Card("Pretrained models (what exists, honestly)", RESEARCH_BLURB)
         layout.addWidget(research)
-        layout.addStretch(1)
 
         self._refresh_models()
 

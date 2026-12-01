@@ -9,12 +9,10 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
-    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -36,20 +34,16 @@ LEVEL_COLORS = {
 }
 
 
-class ValidationPage(QScrollArea):
+class ValidationPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._report = None
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Validation",
@@ -91,13 +85,13 @@ class ValidationPage(QScrollArea):
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setMinimumHeight(280)
-        card.add_widget(self.table)
+        self.table.setMinimumHeight(140)
+        card.add_widget(self.table, 1)
 
         self.summary = QLabel("")
         self.summary.setStyleSheet("font-size: 12px; color:#475569;")
         card.add_widget(self.summary)
-        layout.addWidget(card)
+        layout.addWidget(card, 1)
 
         guidance = Card("What is checked",
                         "Everything runs locally on the files in the case directory — no solver is executed.")
@@ -121,7 +115,7 @@ class ValidationPage(QScrollArea):
         text.setStyleSheet("font-size: 11px; color:#475569; font-family: monospace;")
         guidance.add_widget(text)
         layout.addWidget(guidance)
-        layout.addStretch(1)
+        # BC/checks table expands — no trailing stretch
 
         self.ctx.signals.case_changed.connect(self._on_case_changed)
         self.ctx.signals.mesh_quality_changed.connect(self._on_mesh_changed)

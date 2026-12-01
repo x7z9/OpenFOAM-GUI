@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -55,13 +55,28 @@ PAGE_TITLES = {
 }
 
 
+def _available_geometry():
+    screen = QGuiApplication.primaryScreen()
+    return screen.availableGeometry() if screen is not None else None
+
+
 class MainWindow(QMainWindow):
+    def _fit_to_screen(self) -> None:
+        """Open sized to (most of) the current screen — never larger, never tiny."""
+        available = _available_geometry()
+        if available is None:
+            self.resize(1440, 900)
+        else:
+            width = min(1500, max(1024, available.width() - 48))
+            height = min(920, max(640, available.height() - 48))
+            self.resize(width, height)
+        self.setMinimumSize(1024, 640)
+
     def __init__(self):
         super().__init__()
         self.ctx = AppContext()
         self.setWindowTitle(f"OpenFOAM GUI — Foundation v14  ·  v{__version__}")
-        self.resize(1440, 900)
-        self.setMinimumSize(1100, 720)
+        self._fit_to_screen()
         self.setStyleSheet(APP_STYLE)
 
         central = QWidget()

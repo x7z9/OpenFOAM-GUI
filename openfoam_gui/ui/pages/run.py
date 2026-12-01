@@ -8,12 +8,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -25,23 +23,19 @@ from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 from openfoam_gui.ui.widgets.console import ConsoleWidget
 
 
-class RunPage(QScrollArea):
+class RunPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._job_id: str | None = None
         self._step = ""
         self._steps: list[tuple[str, str, list[str]]] = []  # label, tool, args
         self._step_index = 0
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Run",
@@ -102,7 +96,7 @@ class RunPage(QScrollArea):
         # ------------------------------------------------------------ console
         console_card = Card("Solver output (live)")
         self.console = ConsoleWidget()
-        self.console.setMinimumHeight(340)
+        self.console.setMinimumHeight(180)
         tools_row = QHBoxLayout()
         tools_row.addStretch(1)
         self.wrap_toggle = QCheckBox("Wrap lines")
@@ -121,15 +115,14 @@ class RunPage(QScrollArea):
         for w in (self.wrap_toggle, self.autoscroll, copy_btn, save_btn, clear_btn):
             tools_row.addWidget(w)
         console_card.add_layout(tools_row)
-        console_card.add_widget(self.console)
-        layout.addWidget(console_card)
+        console_card.add_widget(self.console, 1)
+        layout.addWidget(console_card, 1)
 
         self.summary_label = QLabel("")
         self.summary_label.setWordWrap(True)
         self.summary_label.setStyleSheet("font-size: 12px; color:#334155;")
         self.summary_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.summary_label)
-        layout.addStretch(1)
 
         self.ctx.signals.job_line.connect(self._on_job_line)
         self.ctx.signals.job_finished.connect(self._on_job_finished)

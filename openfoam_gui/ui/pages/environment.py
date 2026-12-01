@@ -8,13 +8,11 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QFormLayout,
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -39,19 +37,15 @@ REFERENCE_URLS = {
 }
 
 
-class EnvironmentPage(QScrollArea):
+class EnvironmentPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Environment & Runtime",
@@ -139,9 +133,9 @@ class EnvironmentPage(QScrollArea):
         self.tools_table.setHorizontalHeaderLabels(["Tool", "Resolved path"])
         self.tools_table.verticalHeader().setVisible(False)
         self.tools_table.horizontalHeader().setStretchLastSection(True)
-        self.tools_table.setMinimumHeight(180)
+        self.tools_table.setMinimumHeight(120)
         self.tools_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        detect_card.add_widget(self.tools_table)
+        detect_card.add_widget(self.tools_table, 1)
 
         self.issues_box = QPlainTextEdit()
         self.issues_box.setReadOnly(True)
@@ -156,7 +150,7 @@ class EnvironmentPage(QScrollArea):
         self.probes_box.setMaximumHeight(140)
         self.probes_box.setVisible(False)
         detect_card.add_widget(self.probes_box)
-        layout.addWidget(detect_card)
+        layout.addWidget(detect_card, 1)
 
         # -------------------------------------------------------- install card
         self.install_card = Card(
@@ -205,7 +199,6 @@ class EnvironmentPage(QScrollArea):
         refs_layout.addStretch(1)
         refs_card.add_layout(refs_layout)
         layout.addWidget(refs_card)
-        layout.addStretch(1)
 
         ctx.signals.environment_changed.connect(self._apply_detection)
         self.ctx.bridge.finished.connect(self._on_detect_finished)

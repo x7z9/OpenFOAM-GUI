@@ -9,11 +9,9 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -24,20 +22,16 @@ from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 from openfoam_gui.ui.widgets.plots import LivePlotPanel
 
 
-class MonitorPage(QScrollArea):
+class MonitorPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._coeff_cache: dict[str, list[float]] = {}
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Live Monitor",
@@ -70,9 +64,9 @@ class MonitorPage(QScrollArea):
         card.add_widget(self.status)
 
         self.plot = LivePlotPanel()
-        self.plot.setMinimumHeight(430)
-        card.add_widget(self.plot)
-        layout.addWidget(card)
+        self.plot.setMinimumHeight(240)
+        card.add_widget(self.plot, 1)
+        layout.addWidget(card, 1)
 
         log_card = Card("Solver-log summary")
         self.log_summary = QLabel("—")
@@ -81,7 +75,6 @@ class MonitorPage(QScrollArea):
         self.log_summary.setStyleSheet("font-family: monospace; font-size: 11px; color:#334155;")
         log_card.add_widget(self.log_summary)
         layout.addWidget(log_card)
-        layout.addStretch(1)
 
         # subscribed events
         self.ctx.signals.case_changed.connect(self._on_case_changed)

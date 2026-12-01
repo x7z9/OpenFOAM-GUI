@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -22,7 +21,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QRadioButton,
-    QScrollArea,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -46,19 +44,15 @@ from openfoam_gui.ui.widgets.cards import StatTile
 FLUID_CUSTOM_KEY = "custom"
 
 
-class CaseSetupPage(QScrollArea):
+class CaseSetupPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Case Setup",
@@ -69,8 +63,7 @@ class CaseSetupPage(QScrollArea):
         tabs = QTabWidget()
         tabs.addTab(self._build_new_case_tab(), "New case")
         tabs.addTab(self._build_open_tab(), "Open existing")
-        layout.addWidget(tabs)
-        layout.addStretch(1)
+        layout.addWidget(tabs, 1)
 
         self._refresh_estimates()
 
@@ -78,17 +71,17 @@ class CaseSetupPage(QScrollArea):
     def _build_new_case_tab(self) -> QWidget:
         tab = QWidget()
         outer = QHBoxLayout(tab)
-        outer.setContentsMargins(4, 12, 4, 4)
-        outer.setSpacing(16)
+        outer.setContentsMargins(2, 8, 2, 2)
+        outer.setSpacing(14)
 
         # ------------------------------------------------------------- form
         form_col = QVBoxLayout()
-        form_col.setSpacing(14)
+        form_col.setSpacing(10)
 
         identity = Card("Case identity")
         form = QFormLayout()
         form.setHorizontalSpacing(20)
-        form.setVerticalSpacing(10)
+        form.setVerticalSpacing(6)
         self.name_edit = QLineEdit()
         self.name_edit.setPlaceholderText("e.g. cavity-tutorial  (letters, digits, . _ -)")
         self.name_edit.setMaxLength(128)
@@ -102,7 +95,7 @@ class CaseSetupPage(QScrollArea):
                        "incompressibleFluid module covers officially.")
         pform = QFormLayout()
         pform.setHorizontalSpacing(20)
-        pform.setVerticalSpacing(10)
+        pform.setVerticalSpacing(6)
 
         # archetype selection
         arch_row = QHBoxLayout()
@@ -163,7 +156,7 @@ class CaseSetupPage(QScrollArea):
                          "For body-fitted complex geometry use the mesh page afterwards.")
         mform = QGridLayout()
         mform.setHorizontalSpacing(18)
-        mform.setVerticalSpacing(10)
+        mform.setVerticalSpacing(6)
         self.lx = self._len_spin(0.1)
         self.ly = self._len_spin(0.1)
         self.lz = self._len_spin(0.01)
@@ -186,7 +179,7 @@ class CaseSetupPage(QScrollArea):
         self.inlet_velocity = self._vel_spin(10.0)
         vel_form = QFormLayout()
         vel_form.setHorizontalSpacing(20)
-        vel_form.setVerticalSpacing(10)
+        vel_form.setVerticalSpacing(6)
         self.lid_row_label = QLabel("Lid velocity [m/s]")
         vel_form.addRow(self.lid_row_label, self.lid_velocity)
         self.inlet_row_label = QLabel("Inlet velocity [m/s]")
@@ -199,7 +192,7 @@ class CaseSetupPage(QScrollArea):
         run_card = Card("Run control")
         rform = QFormLayout()
         rform.setHorizontalSpacing(20)
-        rform.setVerticalSpacing(10)
+        rform.setVerticalSpacing(6)
         mode_row = QHBoxLayout()
         self.mode_steady = QRadioButton("Steady (SIMPLE, iteration-based)")
         self.mode_transient = QRadioButton("Transient (PIMPLE, seconds)")
@@ -240,7 +233,7 @@ class CaseSetupPage(QScrollArea):
                        "Output lands in postProcessing/.")
         fo_form = QFormLayout()
         fo_form.setHorizontalSpacing(20)
-        fo_form.setVerticalSpacing(10)
+        fo_form.setVerticalSpacing(6)
         self.forces_enable = QCheckBox("Integrate pressure/viscous forces (forces + coefficients)")
         self.forces_enable.toggled.connect(self._on_forces_changed)
         fo_form.addRow(self.forces_enable)
@@ -308,7 +301,7 @@ class CaseSetupPage(QScrollArea):
 
         # ------------------------------------------------------- side summary
         side_col = QVBoxLayout()
-        side_col.setSpacing(14)
+        side_col.setSpacing(10)
         summary = Card("Live summary")
         self.sum_cells = StatTile("Cell count", "1,600")
         self.sum_re = StatTile("Reynolds (U·L/ν)", "—")
@@ -361,7 +354,7 @@ class CaseSetupPage(QScrollArea):
         card = Card("Cases in the workspace",
                     f"Workspace: {self.ctx.settings.workspace}")
         self.case_list = QListWidget()
-        self.case_list.setMinimumHeight(220)
+        self.case_list.setMinimumHeight(140)
         self.case_list.itemDoubleClicked.connect(lambda _item: self._open_selected())
         self.refresh_list_btn = QPushButton("Refresh list")
         self.refresh_list_btn.clicked.connect(self.refresh_cases)
@@ -376,11 +369,10 @@ class CaseSetupPage(QScrollArea):
         row.addWidget(self.browse_btn)
         row.addWidget(self.open_selected_btn)
         self.open_status = Banner("", "info")
-        card.add_widget(self.case_list)
+        card.add_widget(self.case_list, 1)
         card.add_layout(row)
         card.add_widget(self.open_status)
-        layout.addWidget(card)
-        layout.addStretch(1)
+        layout.addWidget(card, 1)
 
         self.refresh_cases()
         return tab
