@@ -50,7 +50,7 @@ class ModelsPage(QWidget):
         model_card = Card("Physical model")
         form = QFormLayout()
         form.setHorizontalSpacing(20)
-        form.setVerticalSpacing(10)
+        form.setVerticalSpacing(6)
 
         self.fluid_combo = QComboBox()
         for preset in FLUID_PRESETS:
@@ -104,7 +104,7 @@ class ModelsPage(QWidget):
         numerics = Card("Time & discretization")
         nform = QFormLayout()
         nform.setHorizontalSpacing(20)
-        nform.setVerticalSpacing(10)
+        nform.setVerticalSpacing(6)
         mode_row = QHBoxLayout()
         self.mode_steady = QRadioButton("Steady (SIMPLE)")
         self.mode_transient = QRadioButton("Transient (PIMPLE)")
