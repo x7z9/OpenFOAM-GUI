@@ -64,7 +64,7 @@ class MonitorPage(QWidget):
         card.add_widget(self.status)
 
         self.plot = LivePlotPanel()
-        self.plot.setMinimumHeight(240)
+        self.plot.setMinimumHeight(220)
         card.add_widget(self.plot, 1)
         layout.addWidget(card, 1)
 

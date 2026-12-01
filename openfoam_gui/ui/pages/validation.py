@@ -112,7 +112,7 @@ class ValidationPage(QWidget):
             "Solver log (optional) — Courant > 1, residuals not converged, missing End marker"
         )
         text.setWordWrap(True)
-        text.setStyleSheet("font-size: 11px; color:#475569; font-family: monospace;")
+        text.setStyleSheet("font-size: 10px; color:#475569; font-family: monospace;")
         guidance.add_widget(text)
         layout.addWidget(guidance)
         # BC/checks table expands — no trailing stretch

@@ -39,9 +39,8 @@ class ModelsPage(QWidget):
 
         layout.addWidget(PageHeader(
             "Models & Boundary Conditions",
-            "Review and adjust the physical model, numerical setup and per-patch boundary "
-            "conditions of the open case. Applying edits rewrites only the affected files "
-            "(originals are backed up next to the file).",
+            "Physical model, numerics and per-patch BCs of the open case. "
+            "Edits rewrite only affected files (originals backed up).",
         ))
 
         self.no_case = Banner("No case is open — create or open one on the Case Setup page.", "warning")
@@ -162,7 +161,7 @@ class ModelsPage(QWidget):
         self.bc_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.bc_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.bc_table.verticalHeader().setVisible(False)
-        self.bc_table.setMinimumHeight(140)
+        self.bc_table.setMinimumHeight(110)
         bc_card.add_widget(self.bc_table)
         bc_row = QHBoxLayout()
         self.apply_bc_btn = QPushButton("Apply BC edits")
