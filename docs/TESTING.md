@@ -28,7 +28,7 @@ Manual offscreen flows were executed with `LD_LIBRARY_PATH=<stub-dir> QT_QPA_PLA
 | Packaging | `pip install -e .` + `python -m openfoam_gui --self-check` | editable install, console script, headless check | PASS |
 | CI | `.github/workflows/ci.yml` | lint; unit matrix py3.10–3.12 on Ubuntu (offscreen); windows-unit on windows-latest (offscreen); integration-v14 on Ubuntu 24.04 with real `openfoam14` | **GREEN on this branch** — all 6 jobs pass (PR run 46246564387 on `adb9025`). Note: the Foundation apt CDN (`dl.openfoam.org`) is occasionally flaky — the job uses bounded retries; it once failed at the apt step with exit 100 and passed on re-run |
 
-Latest local run (2026-12-01, post-v1.2.0 branch): `120 passed, 3 skipped`
+Latest local run (2026-12-01, v1.3.0 branch): `134 passed, 3 skipped`
 (2 skips are the v14 integration tests; the third is the offscreen UI smoke module,
 which needs libGL/EGL/xkbcommon/dbus system libraries that this offline Debian sandbox
 cannot install — the suite runs it for real in CI, which installs those packages. A

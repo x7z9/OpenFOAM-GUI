@@ -1,4 +1,38 @@
-## Unreleased — Complete project report (download) in the final step
+## OpenFOAM GUI v1.3.0 — Single-folder layout, embedded Terminal, complete project report
+
+**One clean main folder, and a real shell inside the app — plus the complete-project-report feature merged since v1.2.0.**
+
+### Single-folder layout (structure cleanup)
+- The repository is now a single, cleanly grouped **OpenFOAM GUI** main folder.
+  No more split `src/` and `third_party/`:
+  - `openfoam_gui/` — the complete application, at the repository root (flat
+    setuptools layout; editable installs and the console script work from the root).
+  - `openfoam/` — the vendored, unmodified OpenFOAM Foundation v14 + ThirdParty-14
+    sources (GPLv3), moved from `third_party/` (pure renames, content-identical).
+  - Everything else (`tests/`, `docs/`, `packaging/`, `scripts/`, `.github/`) sits
+    alongside them in the same root. README now documents the full tree.
+  - CI lint command updated to the flat layout (`ruff check openfoam_gui tests`).
+
+### Embedded Terminal (new page, TOOLS section)
+- **Linux**: `bash -i` on a genuine POSIX pseudo-terminal (fork/setsid/TIOCSCTTY) —
+  full tty semantics: line editing, job control, arrow-key history, Ctrl+C/Ctrl+D,
+  interactive commands. Verified: arithmetic echo, `cd`/`pwd` round-trip, clean exit.
+- **Windows**: `wsl.exe -d <distro> -- bash -l` over stdio pipes — line commands work;
+  full-screen TUIs (vim/top/less) don't render (the page says so). Distro: from the
+  Environment selection, else the first WSL2 Ubuntu.
+- Opens in your current case (buttons: Current case / Home / Restart), interrupt and
+  kill wired to Ctrl+C / Kill button, Ctrl+L clears scrollback, Ctrl+D sends EOF,
+  Ctrl+V / Shift+Insert pastes, arrow keys forwarded as escape sequences (PTY),
+  local echo/backspace line editing (pipe mode).
+- `core/terminal.py` is Qt-free and covered by 14 new unit tests (`tests/test_terminal.py`);
+  the UI smoke test now covers 14 pages.
+- Honest status: Unix PTY path verified live on this branch; the Windows→WSL pipe
+  path is unit-tested and mirrors the app's existing wsl.exe usage but has NOT been
+  run on a Windows machine — please report issues.
+- Safety: the Terminal is a real shell with your user's privileges (like a system
+  terminal). It is not sandboxed; nothing is sent anywhere.
+
+### Complete project report (merged after v1.2.0)
 
 - **Post-processing → "Complete project report" card** (step 8 of the workflow).
   One click downloads a single self-contained HTML file — no dependencies,
