@@ -7,13 +7,17 @@ Privacy contract (also surfaced in the UI):
   with your key. Your key is stored in <config-dir>/ai_secrets.json (0600),
   never in settings.json, never in git, never uploaded anywhere else.
 * Case context is attached only when you tick the box.
+* 'Quick Connect' sets up a private local assistant (Ollama) on this machine:
+  it may download the Ollama model once (~2 GB) and starts a local server on
+  127.0.0.1:11434. Nothing is sent to any external host in that mode.
 """
 
 from __future__ import annotations
 
 import os
 
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -62,7 +66,8 @@ class AILabPage(QWidget):
         layout.addWidget(PageHeader(
             "AI Lab",
             "Chat with a CFD assistant that knows the OpenFOAM Foundation v14 workflow. "
-            "Bring your own API key (or use Ollama locally — no key needed). "
+            "Out of the box, click Quick Connect for a private local assistant (free, no key), "
+            "or paste any real API key — OpenAI, Azure, Anthropic, Groq, OpenRouter and more. "
             "Nothing leaves this machine unless you press Send.",
         ))
 
@@ -77,7 +82,8 @@ class AILabPage(QWidget):
 
         # ------------------------------------------------------------ config
         config_card = Card("Provider & key",
-                           "Any OpenAI-compatible API, or Anthropic Claude natively. "
+                           "Any OpenAI-compatible API, Azure OpenAI, or Anthropic Claude natively — "
+                           "or a custom endpoint. Quick Connect wires up a free local assistant. "
                            "The model name can be edited; leave the key field empty to keep the stored one.")
         form = QFormLayout()
         form.setHorizontalSpacing(18)
@@ -90,7 +96,7 @@ class AILabPage(QWidget):
         form.addRow("Provider", self.provider_combo)
 
         self.base_url_edit = QLineEdit()
-        self.base_url_edit.setPlaceholderText("Only for 'Custom OpenAI-compatible endpoint'")
+        self.base_url_edit.setPlaceholderText("Only for Custom / Azure providers")
         form.addRow("Base URL", self.base_url_edit)
 
         self.model_edit = QLineEdit()
@@ -103,7 +109,11 @@ class AILabPage(QWidget):
         self.key_edit.setPlaceholderText("sk-… / API key (empty = keep stored key)")
         self.clear_key_button = QPushButton("Clear stored key")
         self.clear_key_button.clicked.connect(self._clear_key)
+        self.get_key_button = QPushButton("Get API key…")
+        self.get_key_button.setObjectName("link")
+        self.get_key_button.clicked.connect(self._open_key_page)
         key_row.addWidget(self.key_edit, 1)
+        key_row.addWidget(self.get_key_button)
         key_row.addWidget(self.clear_key_button)
         key_wrap = QWidget()
         key_wrap.setLayout(key_row)
@@ -125,6 +135,20 @@ class AILabPage(QWidget):
         buttons.addWidget(self.test_button)
         buttons.addStretch(1)
         config_card.add_layout(buttons)
+
+        quick_row = QHBoxLayout()
+        self.quick_button = QPushButton("⚡ Quick Connect — local assistant (free, private, one click)")
+        self.quick_button.setObjectName("primary")
+        self.quick_button.setToolTip(
+            "Installs nothing: needs Ollama on this machine. Starts the local server, "
+            "downloads the llama3.2 model once (~2 GB), verifies it, and selects it for you.")
+        self.quick_button.clicked.connect(self._quick_connect)
+        self.quick_status = QLabel("")
+        self.quick_status.setStyleSheet("color:#15803d; font-size:12px;")
+        quick_row.addWidget(self.quick_button)
+        quick_row.addWidget(self.quick_status, 1)
+        config_card.add_layout(quick_row)
+
         self.key_status = QLabel("")
         self.key_status.setStyleSheet("color:#475569; font-size:12px;")
         config_card.add_widget(self.key_status)
@@ -205,18 +229,41 @@ class AILabPage(QWidget):
 
     def _refresh_status(self):
         cfg = self._ui_config()
+        provider = self._current_provider_key()
         env_key = os.environ.get(ai.ENV_KEY)
-        if env_key:
+        if provider == "ollama":
+            self.key_status.setText("No API key needed — runs locally on localhost:11434.")
+        elif env_key:
             self.key_status.setText(f"Key source: environment variable {ai.ENV_KEY}")
         elif cfg.api_key:
             self.key_status.setText(f"Stored key: {'•' * 8}{cfg.api_key[-4:]}  (in {ai.secrets_path()})")
+        elif provider == "azure":
+            self.key_status.setText("Azure OpenAI needs the deployment base URL and your Azure key.")
         else:
             self.key_status.setText("No key stored. Ollama needs none; other providers do.")
 
+    def _open_key_page(self):
+        url = ai.provider_key_url(self._current_provider_key())
+        if url:
+            QDesktopServices.openUrl(QUrl(url))
+        else:
+            self._show_error("This provider has no key page — paste the base URL and key you already have.")
+
     def _on_provider_changed(self):
         provider = self._current_provider_key()
-        custom = provider == "custom"
-        self.base_url_edit.setEnabled(custom)
+        editable_url = provider in {"custom", "azure"}
+        self.base_url_edit.setEnabled(editable_url)
+        if provider == "azure":
+            self.base_url_edit.setPlaceholderText(
+                "https://<resource>.openai.azure.com/openai/deployments/<deployment>")
+        elif provider == "custom":
+            self.base_url_edit.setPlaceholderText("http://127.0.0.1:8080/v1")
+        else:
+            self.base_url_edit.setPlaceholderText("Fixed by the provider — switch to Custom to override")
+        local = provider == "ollama"
+        self.key_edit.setEnabled(not local)
+        self.clear_key_button.setEnabled(not local)
+        self.get_key_button.setEnabled(bool(ai.provider_key_url(provider)) and provider != "ollama")
         spec = ai.PROVIDERS.get(provider, {})
         self.model_edit.setPlaceholderText(spec.get("model") or "model name")
         self._refresh_status()
@@ -246,11 +293,21 @@ class AILabPage(QWidget):
     def _test_connection(self):
         cfg = self._ui_config()
         if not cfg.configured:
-            self._show_error("Not configured yet — pick a provider, set model + key (Ollama needs no key).")
+            hint = ("Azure OpenAI needs base URL (…/openai/deployments/<deployment>) + key."
+                    if self._current_provider_key() == "azure"
+                    else "pick a provider, set model + key (Ollama needs no key).")
+            self._show_error(f"Not configured yet — {hint}")
             return
         self.test_button.setEnabled(False)
         self.test_button.setText("Testing…")
         self.ctx.bridge.run("ai-test", ai.chat, cfg, [], "Reply with exactly: OK")
+
+    def _quick_connect(self):
+        self.quick_button.setEnabled(False)
+        self.quick_button.setText("Setting up local AI… (first run downloads ~2 GB)")
+        self.quick_status.setText("")
+        self.error_banner.setVisible(False)
+        self.ctx.bridge.run("ai-quickconnect", ai.quick_connect, ai.OLLAMA_DEFAULT_MODEL)
 
     def _show_error(self, text: str):
         self.error_banner.set_text(text, "danger")
@@ -302,7 +359,10 @@ class AILabPage(QWidget):
             return
         cfg = self._ui_config()
         if not cfg.configured:
-            self._show_error("Not configured yet — pick a provider, set model + key (Ollama needs no key).")
+            hint = ("Azure OpenAI needs base URL (…/openai/deployments/<deployment>) + key."
+                    if self._current_provider_key() == "azure"
+                    else "pick a provider — or click Quick Connect for a free local assistant.")
+            self._show_error(f"Not configured yet — {hint}")
             return
         self._pending = True
         self.send_button.setEnabled(False)
@@ -315,6 +375,28 @@ class AILabPage(QWidget):
         self.ctx.bridge.run("ai-send", ai.chat, cfg, list(self._history), text, self._case_context())
 
     def _on_bridge_finished(self, job_id: str, result) -> None:
+        if job_id == "ai-quickconnect":
+            self.quick_button.setEnabled(True)
+            self.quick_button.setText("⚡ Quick Connect — local assistant (free, private, one click)")
+            if isinstance(result, Exception):
+                self._show_error(f"Quick Connect failed: {result}")
+                return
+            try:
+                ai.save_config(ai.AIConfig(provider="ollama", model=result["model"],
+                                           include_context=self.include_context.isChecked()))
+            except OSError as exc:
+                self._show_error(f"Local AI is ready but the selection could not be saved: {exc}")
+                return
+            index = self.provider_combo.findData("ollama")
+            if index >= 0:
+                self.provider_combo.setCurrentIndex(index)
+            self.model_edit.setText("")
+            self.base_url_edit.setText("")
+            self.key_edit.setText("")
+            self._load()
+            self.quick_status.setText(
+                f"✓ Local assistant ready — {result['model']} on 127.0.0.1:11434. Press Send to chat.")
+            return
         if job_id == "ai-test":
             self.test_button.setEnabled(True)
             self.test_button.setText("Test connection")

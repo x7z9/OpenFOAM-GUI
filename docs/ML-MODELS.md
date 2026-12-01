@@ -32,7 +32,8 @@ the only "pretrained" that is guaranteed relevant to your cases.
 2. **Dataset export** (Data & Reports page): `dataset-runs.csv` /
    `dataset-series.csv` — exactly the format you would feed to any of the
    projects above if you wanted to train your own surrogate later.
-3. **AI Lab**: bring-your-own-key chat (any major provider or a local Ollama)
+3. **AI Lab**: chat with a one-click local assistant (Quick Connect, Ollama) or
+   bring your own key (any major hosted provider)
    for interpreting logs, checkMesh output and residual trends — the closest
    thing to "automated analysis" that works on arbitrary cases today.
 
