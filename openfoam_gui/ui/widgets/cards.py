@@ -18,8 +18,8 @@ class Card(QFrame):
         self.setObjectName("card")
         self.setProperty("class", "card")
         self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(18, 16, 18, 16)
-        self.layout_.setSpacing(10)
+        self.layout_.setContentsMargins(16, 12, 16, 12)
+        self.layout_.setSpacing(8)
         if title:
             label = QLabel(title)
             label.setProperty("class", "cardTitle")
@@ -30,12 +30,11 @@ class Card(QFrame):
             sub.setWordWrap(True)
             self.layout_.addWidget(sub)
 
-    def add_widget(self, widget) -> None:
-        self.layout_.addWidget(widget)
+    def add_widget(self, widget, stretch: int = 0) -> None:
+        self.layout_.addWidget(widget, stretch)
 
-    def add_layout(self, layout) -> None:
-        self.layout_.addLayout(layout)
-
+    def add_layout(self, layout, stretch: int = 0) -> None:
+        self.layout_.addLayout(layout, stretch)
 
 class PageHeader(QFrame):
     def __init__(self, title: str, subtitle: str, parent=None):

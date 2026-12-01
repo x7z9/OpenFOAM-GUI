@@ -17,12 +17,10 @@ from pathlib import Path
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -32,21 +30,17 @@ from openfoam_gui.core.commands import OpenFoamCommand
 from openfoam_gui.ui.widgets import Card, PageHeader
 
 
-class ReportsPage(QScrollArea):
+class ReportsPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._report_path: Path | None = None
         self._vtk_job_id: str | None = None
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Data & reports",
@@ -115,10 +109,9 @@ class ReportsPage(QScrollArea):
         self.log_box = QPlainTextEdit()
         self.log_box.setReadOnly(True)
         self.log_box.setPlaceholderText("Output appears here…")
-        self.log_box.setMaximumHeight(200)
+        self.log_box.setMinimumHeight(90)
         self.log_box.setVisible(False)
-        layout.addWidget(self.log_box)
-        layout.addStretch(1)
+        layout.addWidget(self.log_box, 1)
 
         self._refresh_case_label()
         self.ctx.signals.case_changed.connect(lambda *_: self._refresh_case_label())

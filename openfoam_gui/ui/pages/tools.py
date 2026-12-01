@@ -17,12 +17,10 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -42,22 +40,18 @@ def _status_item(found: bool, detail: str) -> QTableWidgetItem:
     return item
 
 
-class ToolCheckPage(QScrollArea):
+class ToolCheckPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._report: toolcheck.ToolCheckReport | None = None
         self._job_id: str | None = None
         self._pip_job_id: str | None = None
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Tool check",
@@ -159,10 +153,9 @@ class ToolCheckPage(QScrollArea):
         self.log_box = QPlainTextEdit()
         self.log_box.setReadOnly(True)
         self.log_box.setPlaceholderText("Probe output and install logs will appear here…")
-        self.log_box.setMaximumHeight(180)
+        self.log_box.setMinimumHeight(80)
         self.log_box.setVisible(False)
-        layout.addWidget(self.log_box)
-        layout.addStretch(1)
+        layout.addWidget(self.log_box, 1)
 
         # seed tables
         self._fill_table(self.of_table, toolcheck.OPENFOAM_TOOLS)

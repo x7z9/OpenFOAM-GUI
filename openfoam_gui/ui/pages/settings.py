@@ -24,8 +24,8 @@ class SettingsPage(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 22, 28, 22)
-        root.setSpacing(16)
+        root.setContentsMargins(22, 14, 22, 14)
+        root.setSpacing(12)
 
         root.addWidget(PageHeader(
             "Settings",

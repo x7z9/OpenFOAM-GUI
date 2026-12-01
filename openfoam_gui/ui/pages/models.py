@@ -8,13 +8,11 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
     QRadioButton,
-    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -28,20 +26,16 @@ from openfoam_gui.casegen.spec import BC_TYPES, FLUID_PRESETS, RAS_MODELS
 from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 
 
-class ModelsPage(QScrollArea):
+class ModelsPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._field_files: dict[str, Path] = {}
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Models & Boundary Conditions",
@@ -168,7 +162,7 @@ class ModelsPage(QScrollArea):
         self.bc_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.bc_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.bc_table.verticalHeader().setVisible(False)
-        self.bc_table.setMinimumHeight(260)
+        self.bc_table.setMinimumHeight(140)
         bc_card.add_widget(self.bc_table)
         bc_row = QHBoxLayout()
         self.apply_bc_btn = QPushButton("Apply BC edits")
@@ -181,7 +175,7 @@ class ModelsPage(QScrollArea):
         self.bc_status = Banner("", "info")
         bc_row.addWidget(self.bc_status, 1)
         bc_card.add_layout(bc_row)
-        layout.addWidget(bc_card)
+        layout.addWidget(bc_card, 1)
 
         revalidate_row = QHBoxLayout()
         self.revalidate_btn = QPushButton("Re-run full validation →")
@@ -190,7 +184,7 @@ class ModelsPage(QScrollArea):
         revalidate_row.addWidget(self.revalidate_btn)
         revalidate_row.addStretch(1)
         layout.addLayout(revalidate_row)
-        layout.addStretch(1)
+        # no trailing stretch — the BC table expands to absorb extra height
 
         # wire-up
         self.ctx.signals.case_changed.connect(self._on_case_changed)

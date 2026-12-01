@@ -9,14 +9,12 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QDoubleSpinBox,
     QFileDialog,
-    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -28,23 +26,19 @@ from openfoam_gui.ui.widgets.cards import StatTile
 from openfoam_gui.ui.widgets.console import ConsoleWidget
 
 
-class MeshPage(QScrollArea):
+class MeshPage(QWidget):
     """Meshing page. blockMesh for generated cases; snappyHexMesh guidance for STL."""
 
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
         self._blockmesh_job: str | None = None
         self._checkmesh_job: str | None = None
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Geometry & Mesh",
@@ -105,7 +99,7 @@ class MeshPage(QScrollArea):
         self.console = ConsoleWidget()
         self.console.setMinimumHeight(180)
         action_card.add_widget(self.console)
-        layout.addWidget(action_card)
+        layout.addWidget(action_card, 2)
 
         # ------------------------------------------------ snappyHexMesh (adv)
         snappy = QGroupBox("Advanced: snappyHexMesh from an STL surface (optional)")
@@ -152,8 +146,7 @@ class MeshPage(QScrollArea):
         snappy_layout.addWidget(self.snappy_btn)
         self.snappy_status = Banner("", "info")
         snappy_layout.addWidget(self.snappy_status)
-        layout.addWidget(snappy)
-        layout.addStretch(1)
+        layout.addWidget(snappy, 1)
 
         # --------------------------------------------------------- wiring
         ctx.signals.job_line.connect(self._on_job_line)

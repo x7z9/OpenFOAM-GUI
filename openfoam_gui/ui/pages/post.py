@@ -11,12 +11,10 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
-    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -215,19 +213,15 @@ class ProjectReportMixin:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(out)))
 
 
-class PostPage(ProjectReportMixin, QScrollArea):
+class PostPage(ProjectReportMixin, QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
 
-        root = QWidget()
-        root.setObjectName("root")
-        self.setWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(28, 22, 28, 22)
-        layout.setSpacing(16)
+        self.setObjectName("root")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 14, 22, 14)
+        layout.setSpacing(12)
 
         layout.addWidget(PageHeader(
             "Post-processing & Export",
@@ -266,9 +260,9 @@ class PostPage(ProjectReportMixin, QScrollArea):
         self.fo_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.fo_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.fo_table.verticalHeader().setVisible(False)
-        self.fo_table.setMinimumHeight(180)
+        self.fo_table.setMinimumHeight(140)
         fo_card.add_widget(self.fo_table)
-        layout.addWidget(fo_card)
+        layout.addWidget(fo_card, 1)
 
         # ----------------------------------------------------------- export
         export_card = Card("Open & export")
@@ -345,7 +339,6 @@ class PostPage(ProjectReportMixin, QScrollArea):
         fea_text.setStyleSheet("font-size: 11px; color:#475569;")
         fea_card.add_widget(fea_text)
         layout.addWidget(fea_card)
-        layout.addStretch(1)
 
         self.ctx.signals.case_changed.connect(self._on_case_changed)
         self.ctx.signals.job_finished.connect(lambda *_: self.refresh())
