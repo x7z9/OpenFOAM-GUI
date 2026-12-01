@@ -226,6 +226,10 @@ parsing). Qt-dependent construction/navigation is the CI smoke test's job.
 `ConsoleWidget`; input handling is its own key translation on top of
 `core/terminal.py` (see §4a). Design notes:
 
+- The session is started **explicitly** (a "Start session" button) — never at
+  page/window construction time. Spawning a shell during `MainWindow.__init__`
+  left an orphaned `wsl.exe`/`bash` attached to CI's offscreen `--smoke-ui`
+  and blocked the release build; construction must stay side-effect free.
 - Output is polled on a 40 ms `QTimer` (`read_available`), so there is no
   Qt↔thread entanglement and no signal storms.
 - PTY mode: keystrokes become child bytes (`\x03`, `\x7f`, `\x1b[A`…); the
@@ -233,8 +237,8 @@ parsing). Qt-dependent construction/navigation is the CI smoke test's job.
   instead of interrupting; Ctrl+L clears scrollback locally and forwards `^L`.
 - Pipe mode: a local line buffer provides echo/backspace/history-free line
   editing; the UI warns that full-screen programs won't render.
-- "Current case" button restarts the session in the open case; Home restarts
-  in `$HOME`; the ended banner appears when the shell exits.
+- "Current case" restarts the session in the open case; Home restarts
+  in `$HOME`; the Start button reappears when the shell exits.
 
 Verified locally (2026-12-01): bash launched on a pty, `echo` with command
 substitution, `cd`/`pwd` round-trip, clean `exit`; 14 unit tests in

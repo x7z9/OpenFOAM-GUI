@@ -20,10 +20,11 @@
 - **Windows**: `wsl.exe -d <distro> -- bash -l` over stdio pipes — line commands work;
   full-screen TUIs (vim/top/less) don't render (the page says so). Distro: from the
   Environment selection, else the first WSL2 Ubuntu.
-- Opens in your current case (buttons: Current case / Home / Restart), interrupt and
-  kill wired to Ctrl+C / Kill button, Ctrl+L clears scrollback, Ctrl+D sends EOF,
-  Ctrl+V / Shift+Insert pastes, arrow keys forwarded as escape sequences (PTY),
-  local echo/backspace line editing (pipe mode).
+- Nothing starts until you click **Start session** — no shell is spawned when the
+  app launches. Opens in your current case; buttons for Current case / Home /
+  Restart; interrupt and kill wired to Ctrl+C / Kill; Ctrl+L clears scrollback,
+  Ctrl+D sends EOF, Ctrl+V / Shift+Insert pastes, arrow keys forwarded as escape
+  sequences (PTY), local echo/backspace line editing (pipe mode).
 - `core/terminal.py` is Qt-free and covered by 14 new unit tests (`tests/test_terminal.py`);
   the UI smoke test now covers 14 pages.
 - Honest status: Unix PTY path verified live on this branch; the Windows→WSL pipe

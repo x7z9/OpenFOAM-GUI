@@ -48,6 +48,7 @@ class TerminalView(QPlainTextEdit):
         self.setMaximumBlockCount(_MAX_BLOCKS)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.setUndoRedoEnabled(False)
+        self.setPlaceholderText("Press “Start session” to launch your shell here…")
         self.setStyleSheet(
             "QPlainTextEdit#terminalView {"
             " background: #0f172a; color: #e2e8f0; border-radius: 10px;"
@@ -209,12 +210,26 @@ class TerminalPage(QWidget):
         action_row.addWidget(hint)
         layout.addLayout(action_row)
 
+        self.start_row = QHBoxLayout()
+        self.start_btn = QPushButton("Start session")
+        self.start_btn.setObjectName("primary")
+        self.start_btn.setToolTip("Launch bash in the current case (pty on Linux / WSL2 on Windows)")
+        self.start_btn.clicked.connect(lambda: self._relaunch(self._case_dir()))
+        self.start_row.addStretch(1)
+        self.start_row.addWidget(self.start_btn)
+        self.start_row.addStretch(1)
+        layout.addLayout(self.start_row)
+
         self._timer = QTimer(self)
         self._timer.setInterval(_POLL_MS)
         self._timer.timeout.connect(self._poll_output)
         self._timer.start()
 
-        self._relaunch(self._case_dir())
+        self.target_label.setText("Not started — nothing is running yet")
+        self.cwd_label.setText("The shell starts in your current case when you click Start session.")
+        self.mode_banner.set_text("", "info")
+        self.ended_banner.set_text("", "info")
+        self.view.setEnabled(False)
         self.ctx.signals.case_changed.connect(lambda _path: self._update_case_button())
         self._update_case_button()
 
@@ -257,6 +272,9 @@ class TerminalPage(QWidget):
 
     def _relaunch(self, cwd: Path | None) -> None:
         self._kill(announce=False)
+        self.start_btn.setEnabled(False)
+        self.start_btn.setText("Starting…")
+        QApplication.processEvents()  # paint the busy state before the probe runs
         argv, description, needs_wsl = self._target_argv()
         self.target_label.setText(description)
         if argv is None:
@@ -267,6 +285,8 @@ class TerminalPage(QWidget):
                 "warning",
             )
             self.view.setEnabled(False)
+            self.start_btn.setEnabled(True)
+            self.start_btn.setText("Start session")
             return
         self.view.setEnabled(True)
         launch_cwd = cwd if (cwd and Path(cwd).is_dir()) else Path.home()
@@ -281,7 +301,10 @@ class TerminalPage(QWidget):
         except Exception as exc:
             self._session = None
             self.mode_banner.set_text(f"Could not start the shell: {exc}", "danger")
+            self.start_btn.setEnabled(True)
+            self.start_btn.setText("Start session")
             return
+        self.start_btn.setVisible(False)
         self._pty_mode = self._session.kind == "pty"
         self._line_buffer = ""
         self._session_dead_announced = False
@@ -318,8 +341,11 @@ class TerminalPage(QWidget):
             self.view.append_output(terminal.strip_ansi(text))
         if not session.is_alive() and not self._session_dead_announced:
             self._session_dead_announced = True
+            self.start_btn.setVisible(True)
+            self.start_btn.setEnabled(True)
+            self.start_btn.setText("Start session")
             self.ended_banner.set_text(
-                "The shell exited. Click “Restart session” to start a new one.",
+                "The shell exited. Click “Start session” to start a new one.",
                 "info",
             )
 
@@ -330,6 +356,8 @@ class TerminalPage(QWidget):
             session.write(data)
 
     def send_line(self) -> None:
+        if self._session is None:
+            return
         if self._pty_mode:
             self.send_raw("\r")
             return
@@ -338,6 +366,8 @@ class TerminalPage(QWidget):
         self.send_raw(line + "\n")
 
     def send_text(self, text: str) -> None:
+        if self._session is None:
+            return
         if self._pty_mode:
             self.send_raw(text)
             return

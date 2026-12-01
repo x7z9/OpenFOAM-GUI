@@ -134,8 +134,9 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   history, Ctrl+C/Ctrl+D, interactive commands — exactly like a system terminal
   (verified: `cd`, echo, pipelines all behave). On Windows it drives
   `bash -l` inside your WSL2 distro over pipes (line commands; full-screen TUI
-  programs don't render). Starts in your open case, can jump to the workspace
-  or home, and interrupts/kills cleanly.
+  programs don't render). Nothing starts until you click **Start session**; it
+  opens in your current case, can jump to home or back to the case, and
+  interrupts/kills cleanly.
 - **Data & Reports** — CSV per run (residuals + forces + runtime), a
   self-contained HTML report for sharing, a dataset CSV of all your runs for
   ML, and `foamToVTK` conversion for ParaView. Everything lands under
