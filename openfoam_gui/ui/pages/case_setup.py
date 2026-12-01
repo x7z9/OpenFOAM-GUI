@@ -75,8 +75,19 @@ class CaseSetupPage(QWidget):
         outer.setSpacing(14)
 
         # ------------------------------------------------------------- form
-        form_col = QVBoxLayout()
-        form_col.setSpacing(10)
+        sections = QTabWidget()
+        tab1 = QWidget()
+        sec1 = QVBoxLayout(tab1)
+        sec1.setContentsMargins(2, 10, 2, 2)
+        sec1.setSpacing(10)
+        tab2 = QWidget()
+        sec2 = QVBoxLayout(tab2)
+        sec2.setContentsMargins(2, 10, 2, 2)
+        sec2.setSpacing(10)
+        tab3 = QWidget()
+        sec3 = QVBoxLayout(tab3)
+        sec3.setContentsMargins(2, 10, 2, 2)
+        sec3.setSpacing(10)
 
         identity = Card("Case identity")
         form = QFormLayout()
@@ -88,7 +99,7 @@ class CaseSetupPage(QWidget):
         self.name_edit.textChanged.connect(self._refresh_estimates)
         form.addRow("Case name", self.name_edit)
         identity.add_layout(form)
-        form_col.addWidget(identity)
+        sec1.addWidget(identity)
 
         physics = Card("Physics & models",
                        "Incompressible, constant-property flow — the regime the v14 "
@@ -149,7 +160,7 @@ class CaseSetupPage(QWidget):
         self.ras_combo.currentIndexChanged.connect(self._refresh_estimates)
         pform.addRow("RAS model", self.ras_combo)
         physics.add_layout(pform)
-        form_col.addWidget(physics)
+        sec1.addWidget(physics)
 
         mesh_card = Card("Mesh (blockMesh)",
                          "Structured hex mesh generated with the official blockMesh utility. "
@@ -187,7 +198,7 @@ class CaseSetupPage(QWidget):
         self.inlet_velocity.setVisible(False)
         vel_form.addRow(self.inlet_row_label, self.inlet_velocity)
         mesh_card.add_layout(vel_form)
-        form_col.addWidget(mesh_card)
+        sec2.addWidget(mesh_card)
 
         run_card = Card("Run control")
         rform = QFormLayout()
@@ -226,7 +237,7 @@ class CaseSetupPage(QWidget):
         self.cores.setValue(max(1, min(4, os_cpu_count())))
         rform.addRow("Parallel subdomains (MPI)", self.cores)
         run_card.add_layout(rform)
-        form_col.addWidget(run_card)
+        sec2.addWidget(run_card)
 
         fo_card = Card("Function objects (forces & probes)",
                        "Written into system/functions — read automatically by foamRun. "
@@ -287,17 +298,27 @@ class CaseSetupPage(QWidget):
         probe_row.addWidget(self.probe_z)
         fo_form.addRow("Probe location", self._wrap(probe_row))
         fo_card.add_layout(fo_form)
-        form_col.addWidget(fo_card)
+        sec3.addWidget(fo_card)
 
+        sec1.addStretch(1)
+        sec2.addStretch(1)
+        sec3.addStretch(1)
+        sections.addTab(tab1, "1 · Identity & physics")
+        sections.addTab(tab2, "2 · Mesh & run")
+        sections.addTab(tab3, "3 · Function objects")
+
+        left_col = QVBoxLayout()
+        left_col.setSpacing(8)
+        left_col.addWidget(sections, 1)
         self.create_button = QPushButton("Create case")
         self.create_button.setObjectName("primary")
         self.create_button.clicked.connect(self._create_case)
         self.create_error = QLabel("")
         self.create_error.setStyleSheet("color:#b91c1c; font-size:12px;")
         self.create_error.setWordWrap(True)
-        form_col.addWidget(self.create_button)
-        form_col.addWidget(self.create_error)
-        outer.addLayout(form_col, 3)
+        left_col.addWidget(self.create_button)
+        left_col.addWidget(self.create_error)
+        outer.addLayout(left_col, 3)
 
         # ------------------------------------------------------- side summary
         side_col = QVBoxLayout()

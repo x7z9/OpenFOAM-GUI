@@ -68,9 +68,9 @@ class MainWindow(QMainWindow):
             self.resize(1440, 900)
         else:
             width = min(1500, max(1024, available.width() - 48))
-            height = min(920, max(640, available.height() - 48))
+            height = min(920, max(700, available.height() - 48))
             self.resize(width, height)
-        self.setMinimumSize(1024, 640)
+        self.setMinimumSize(1024, 700)
 
     def __init__(self):
         super().__init__()
