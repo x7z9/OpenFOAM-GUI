@@ -1,3 +1,28 @@
+## OpenFOAM GUI v1.5.1 — Windows portable (.exe) artifact fixed and CI-gated
+
+**Fixes a real defect in the release pipeline: the single-file Windows portable exe shipped in v1.3.0–v1.5.0 was not a working portable build.**
+
+### The problem
+- `OpenFOAM-GUI-<v>-windows-x64.exe` — advertised as "single-file portable, no install" — was ~7.9 MB in v1.3.0, v1.4.0 and v1.5.0.
+- A self-contained PySide6 + numpy + matplotlib executable is tens of MB by construction (the same app, shipped as the one-dir bundle, is ~77 MB as the `.zip`; the Linux tarball is ~120 MB). The ~7.9 MB exe could not contain that runtime.
+- Root cause: it was built with `pyinstaller packaging/app_entry.py --onefile --windowed` — no spec, no repo-root `pathex`, none of the bundle's hiddenimports — unlike the bundle (`packaging/openfoam-gui.spec`), which also sets `pathex=[ROOT]` and `collect_submodules("matplotlib.backends") + ["numpy"]`.
+- Why it shipped unnoticed: the onefile offscreen probe in the release workflow is deliberately **non-gating** (bounded `timeout 180`, `::warning::` on failure) after two v1.3.0 runs blocked ~45 minutes on this exact step (PyInstaller onefile extraction + Defender real-time scanning). Non-blocking probe + broken build = broken asset, silently published. `--self-check` imports no Qt, so even a passing probe said nothing about the GUI runtime.
+- The MSI (silently installed and exercised on every release) and the `.zip` (the one-dir bundle) were always built from the verified `openfoam-gui.spec` and are **not** affected by this defect.
+- **If you downloaded `OpenFOAM-GUI-<v>-windows-x64.exe` (v1.3.0–v1.5.0), switch to the MSI (recommended) or the `.zip`, or upgrade to v1.5.1.**
+
+### The fix
+- New `packaging/openfoam-gui-onefile.spec`: the portable exe is now built from the **same Analysis as the verified bundle** (`pathex=[ROOT]`, `collect_submodules("matplotlib.backends") + ["numpy"]`, same datas/excludes/icon), onefile output.
+- New **hard CI gate** in the release workflow: if the portable exe is smaller than 30 MB, the release **fails** and the broken artifact is never published. (Deterministic check for exactly this failure mode — independent of the flaky onefile/Defender boot behaviour, which remains a bounded, non-blocking probe.)
+- `packaging/README.md` artifact table updated: the portable exe is now listed as spec-built and size-gated.
+
+### Compatibility / notes
+- No application code changed; v1.5.1 is v1.5.0 + packaging/version bump. The AI Lab Quick Connect and any-real-API-key support from v1.5.0 are unchanged.
+- SHA256SUMS.txt on v1.5.1 covers the rebuilt artifacts.
+
+### Verification
+- Release workflow on the v1.5.1 tag must show: bundle build OK → onefile build OK + **size gate ≥ 30 MB** → onefile probe (non-gating) → Defender/ClamAV scans → MSI silent install + installed-exe smoke → publish. A failing size gate stops the release by design.
+- If the size gate fails on the runner, this tag will produce no release and the issue will be treated as a build-system failure (not shipped).
+
 ## OpenFOAM GUI v1.5.0 — Any real API key, plus a one-click local assistant (the new default)
 
 **The AI Lab now works with any real, hosted API key out of the box — and a fresh install defaults to a free, private local assistant you set up with a single click.**

@@ -53,16 +53,22 @@ jobs:
           shutil.make_archive("dist/OpenFOAM-GUI-${VER}-windows-x64", "zip", "dist", "openfoam-gui")
           PYEOF
           ls -la dist/
-      - name: Build single-file portable exe
+      - name: Build single-file portable exe (spec-based, same analysis as the bundle)
         shell: bash
         run: |
           set -e
           VER="${GITHUB_REF_NAME#v}"
-          pyinstaller packaging/app_entry.py --onefile --windowed \
-            --name "OpenFOAM-GUI-${VER}-windows-x64" \
-            --icon packaging/assets/openfoam-gui.ico \
-            --distpath dist-onefile --workpath build-onefile --noconfirm
+          export OPENFOAM_GUI_ONEFILE_NAME="OpenFOAM-GUI-${VER}-windows-x64"
+          pyinstaller packaging/openfoam-gui-onefile.spec --noconfirm \
+            --distpath dist-onefile --workpath build-onefile
           ls -la dist-onefile/
+          EXE_PATH="dist-onefile/${OPENFOAM_GUI_ONEFILE_NAME}.exe"
+          SIZE=$(stat -c%s "$EXE_PATH")
+          echo "onefile exe size: ${SIZE} bytes"
+          if [ "$SIZE" -lt 30000000 ]; then
+            echo "::error::Portable exe is only ${SIZE} bytes — the Qt/numpy/matplotlib runtime was not embedded. A self-contained GUI exe must be tens of MB (the .zip bundle is ~81 MB). Refusing to ship a broken portable build. See v1.5.1 release notes."
+            exit 1
+          fi
       - name: Smoke-test the single-file exe (offscreen)
         shell: bash
         run: |
@@ -72,8 +78,10 @@ jobs:
           # consecutive v1.3.0 runs blocked ~45 minutes on this exact step
           # (rc would never come). v1.2.0 passed it once; it is inherently
           # flaky and NOT the release gate. The gates are: the onedir bundle
-          # smoke test (above) and the MSI silent install + installed-exe
-          # smoke test below. Bound each invocation; never block the release.
+          # smoke test (above), the MSI silent install + installed-exe smoke
+          # test below, and the hard 30 MB size gate in the build step (which
+          # catches a onefile that was built without its runtime — exactly
+          # what shipped as v1.3.0-v1.5.0's ~7.9 MB portable exe).
           export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
           VER="${GITHUB_REF_NAME#v}"
           EXE="dist-onefile/OpenFOAM-GUI-${VER}-windows-x64.exe"
