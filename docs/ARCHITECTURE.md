@@ -189,3 +189,40 @@ Cross-cutting: `pytest tests/test_reports_predict_ai.py` covers the
 non-Qt logic of the above (dataset building, train/load/predict round-trip,
 key storage permissions, payload shapes against a mocked transport, probe
 parsing). Qt-dependent construction/navigation is the CI smoke test's job.
+## 10. Complete project report (final workflow step)
+
+`core/project_report.py` builds a single self-contained HTML document for the
+whole case. Triggered from the **Post-processing** page (step 8, "Complete
+project report" card) — `ui/pages/post.py` captures the live GUI before the
+dialog closes.
+
+Pipeline:
+
+1. **UI capture** (`ProjectReportMixin` in `post.py`): navigates the main window
+   through all eight workflow steps (`WORKFLOW_SHOTS`), grabs the window via
+   `QWidget.grab()` on each step, PNG-encodes via `QBuffer`, restores the
+   previous page. Missing/failed captures are listed by name — never silently
+   dropped. Session facts (environment verdict, mesh-quality numbers,
+   validation verdict, last run, monitor step count) are collected into an
+   `extras` dict for the Input section.
+2. **Gather** (`project_report._gather`): reads everything from disk —
+   `system/*`, `constant/*`, `0/*` dictionaries (lossy text; binary files
+   excluded), `constant/polyMesh/{boundary,points,faces,cells,owner}` (ASCII
+   counts only — binary meshes are reported as such), time directories, and
+   `logs/` (`*.log` app-written logs **and** `log.*` OpenFOAM-convention logs
+   from manual runs). Solver logs feed `casegen/logparse.py`; charts are the
+   same matplotlib helpers the Data & Reports page uses.
+3. **Render**: cover → TOC → (1) input details + session extras, (2) main
+   parameters parsed into dotted keys (`RAS.model`, `divSchemes.div(phi,U)`)
+   by a brace-normalising dictionary parser, (3) annotated case tree, (4)
+   FoamFile class/object table for every dictionary (the "type of properties"
+   view), (5) per-field boundary-condition tables, (6) mesh summary, (7)
+   residual/Courant/force charts (base64) + final residuals, (8) full file
+   inventory, (9) the captured step screenshots (base64), (10) collapsible
+   raw dictionary appendix. Every value is escaped; everything missing is
+   shown as missing — nothing is invented.
+
+Tests: `pytest tests/test_project_report.py` (18 tests, synthetic case trees,
+no Qt/OpenFOAM/network). The Qt path (button presence) is asserted by the CI
+offscreen smoke test; the screenshot grab itself needs a running window and is
+therefore exercised manually / by packaging smoke runs.

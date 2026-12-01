@@ -14,7 +14,8 @@ check was not run, that is stated explicitly rather than implied.
 | Unit: parsers | `pytest tests/test_parsers.py` | solver log steps/residuals/Courant, checkMesh OK/bad, force .dat formats, `bc_edit` round-trip + backups | PASS |
 | Unit: runner | `pytest tests/test_runner.py` | timeout kills process, cancel terminates, non-zero rc reported, empty argv rejected | PASS |
 | Unit: reports/predict/ai/toolcheck probes | `pytest tests/test_reports_predict_ai.py` | dataset build + CSV/HTML export on synthetic runs; ridge train/save/load/predict round-trip (numpy path) + refusal under 10 runs; AI key storage (0600, round-trip, corrupt-file inert), provider payload shapes (mocked transport); probe-output parsing; venv layout | PASS |
-| UI: offscreen smoke | `pytest tests/test_ui_smoke.py` | all 13 pages construct + navigate (Environment … Post-processing + Tool Check, Data & Reports, Predict (ML), AI Lab + Settings); honest env report; case→validation flow | PASS in CI (Qt libs installed); SKIPS on hosts without libGL — this Debian sandbox included |
+| Unit: complete project report | `pytest tests/test_project_report.py` | Foam dict parser (flat+nested keys), boundary/mesh parsing, all 10 report sections render on synthetic cases, screenshots embed as base64, escaping, missing-content honesty, default output path | PASS |
+| UI: offscreen smoke | `pytest tests/test_ui_smoke.py` | all 13 pages construct + navigate (Environment … Post-processing + Tool Check, Data & Reports, Predict (ML), AI Lab + Settings); complete-project-report button present on the final step; honest env report; case→validation flow | PASS in CI (Qt libs installed); SKIPS on hosts without libGL — this Debian sandbox included |
 | UI: wizard end-to-end (offscreen) | manual run, see below | case created via the wizard UI; navigation switches to Mesh page; Models page loads 15 BC rows for the cavity template; BC Apply rewrites only changed fields + `.bak`; numerics Apply regenerates the 5 model files with timestamped backups | PASS |
 | UI: mesh/checkMesh handlers | manual run (synthetic checkMesh output) | OK verdict tiles (cells/non-orthogonality/skew), FAILED verdict on 75° non-orthogonality, `ctx.mesh_quality` propagated; blockMeshDict preview loads; snappyHexMeshDict refused without ack, written correctly with it | PASS |
 | UI: run pre-flight refusal | manual run | Start with no mesh → danger banner, **no process spawned**; override checkbox required | PASS |
@@ -26,7 +27,7 @@ Manual offscreen flows were executed with `LD_LIBRARY_PATH=<stub-dir> QT_QPA_PLA
 | Packaging | `pip install -e .` + `python -m openfoam_gui --self-check` | editable install, console script, headless check | PASS |
 | CI | `.github/workflows/ci.yml` | lint; unit matrix py3.10–3.12 on Ubuntu (offscreen); windows-unit on windows-latest (offscreen); integration-v14 on Ubuntu 24.04 with real `openfoam14` | **GREEN on this branch** — all 6 jobs pass (PR run 46246564387 on `adb9025`). Note: the Foundation apt CDN (`dl.openfoam.org`) is occasionally flaky — the job uses bounded retries; it once failed at the apt step with exit 100 and passed on re-run |
 
-Latest local run (2026-11-29, v1.2.0 branch): `102 passed, 3 skipped`
+Latest local run (2026-12-01, post-v1.2.0 branch): `120 passed, 3 skipped`
 (2 skips are the v14 integration tests; the third is the offscreen UI smoke module,
 which needs libGL/EGL/xkbcommon/dbus system libraries that this offline Debian sandbox
 cannot install — the suite runs it for real in CI, which installs those packages. A

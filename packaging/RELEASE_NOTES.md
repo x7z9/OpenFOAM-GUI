@@ -1,3 +1,33 @@
+## Unreleased — Complete project report (download) in the final step
+
+- **Post-processing → "Complete project report" card** (step 8 of the workflow).
+  One click downloads a single self-contained HTML file — no dependencies,
+  prints to PDF via the browser — covering the whole case:
+  - input details: case path, created/modified, solver banner, logs, time dirs,
+    OpenFOAM version + everything the app captured this session (environment
+    verdict, case configuration, mesh quality, validation, last run, monitor);
+  - main parameters parsed from every `system/*` and `constant/*` dictionary
+    (flat keys and nesting — `RAS.model`, `divSchemes.div(phi,U)`);
+  - the OpenFOAM case structure as an annotated tree (`0/`, `constant/`,
+    `system/`) with the role of every known file;
+  - property files & types: FoamFile `class`/`object`/format/size/lines table;
+  - boundary conditions patch-by-patch for every field in `0/`;
+  - mesh: polyMesh patch table + ASCII point/face/cell counts (binary reported
+    as binary);
+  - results: embedded residual/Courant/force charts + final residuals (from the
+    solver logs);
+  - full file inventory with sizes;
+  - screenshots of all eight workflow steps, captured by the app itself at
+    download time;
+  - collapsible appendix with the verbatim dictionaries.
+- Reports now also consider OpenFOAM-convention `log.<tool>` logs (e.g.
+  `log.foamRun`) in addition to app-written `*.log` files — manual runs are no
+  longer invisible to the reports/Predict tooling.
+- matplotlib figures are closed after rendering (no more "too many open figures"
+  warnings during long sessions).
+- Verification: 18 new unit tests (`tests/test_project_report.py`); suite now
+  `120 passed, 3 skipped` locally (UI smoke still needs libGL — runs in CI).
+
 ## OpenFOAM GUI v1.2.0 — Tool Check, Data & Reports, Predict (ML), AI Lab, one-shot Windows setup
 
 **Native Linux, and Windows via WSL2 + Ubuntu — and on a fresh Windows machine the app now bootstraps WSL2 itself.**
