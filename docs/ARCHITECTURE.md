@@ -312,25 +312,99 @@ no Qt/OpenFOAM/network). The Qt path (button presence) is asserted by the CI
 offscreen smoke test; the screenshot grab itself needs a running window and is
 therefore exercised manually / by packaging smoke runs.
 
-## 11. No-scroll, screen-fit layout (v1.4.0)
+## 11. Adaptive layout: fit the screen, scroll the page (v1.8.0)
 
-The application never scrolls a page. Layout model:
+The v1.4–v1.7 model was "never scroll, always fit": a hard 1024×800 minimum
+window and **no `QScrollArea` anywhere**. That failed on real hardware — 12 of
+15 pages were taller than a 1280×720 or 1366×768 viewport, so the window grew
+past the display, the status bar fell off the bottom, and dense pages were
+crushed until labels overlapped and buttons were cut off at the right edge.
+v1.8.0 replaces the model with three composable primitives in
+`openfoam_gui/ui/layout.py`:
 
-- The main window opens sized to the screen: `min(1500, sw−48) × min(920, sh−48)`
-  (floor 1024×800); `_fit_to_screen()` reads `primaryScreen().availableGeometry()`.
-- Every page is a plain widget (no `QScrollArea` anywhere). The dominant card of
-  each page carries `stretch=1`; everything else keeps its natural size. Dense
-  reference text (install commands, guidance) uses compact typography instead of
-  scrollbars.
-- Fixed children are budgeted against the client height (920px window ⇒ ~808px
-  page area): pages that exceeded the budget were refit (Environment: single-row
-  host/target row, 9.5 pt monospace install list; Validation: one-line header,
-  tighter guidance). Minimum window 1024×800 is the floor below which dense
-  pages would squeeze — raised deliberately in #18.
+### 11.1 Sizing — `fit_window_size(available)`
+
+- Window = `min(PREFERRED 1440×900, available − 24px margin)`, never larger than
+  the screen, never below the support floor **900×560**.
+- `MainWindow._fit_to_screen()` clamps the minimum itself to the computed size,
+  so on a 1024×600 netbook the window is 1000×576 — reachable, not oversized.
+- Special cases: an unknown/absent screen falls back to the preferred size.
+- Pure function, unit-tested across 4K → 1024×600 (`tests/test_ui_layout.py`).
+
+### 11.2 Height — `PageScrollArea`
+
+Every page is wrapped in a `PageScrollArea` (vertical scrolling only,
+`ScrollBarAlwaysOff` horizontally). The hosted page's size policy is
+`Ignored` horizontally and `Minimum` vertically, and its width is pinned to the
+viewport on resize, so **layouts reflow instead of demanding a width the window
+does not have** (the Post page used to require 1332px on a 1042px viewport).
+Switching pages resets the scroll position to the top.
+
+### 11.3 Width — `FlowLayout` / `WrapRow` / `ResponsiveSplit`
+
+- `FlowLayout` wraps items into multiple rows; `WrapRow` hosts it in a widget so
+  Qt's height-for-width negotiation works (a bare nested layout still received
+  the whole spare height and painted over its own card title — this was a real
+  overlap bug seen in screenshots).
+- Button rows (Post: export actions, Results tiles) and any dense control strip
+  use it, so controls wrap to a second row instead of disappearing off-screen.
+- `ResponsiveSplit` puts a page's primary column beside a secondary summary
+  column above ~1000px and stacks them below, so form values keep full width on
+  small screens (Case Setup).
+
+### 11.4 Chrome
+
+- The sidebar is 238px when the window is ≥1100px wide and collapses to an
+  86px icon rail below that (`StepNav.set_compact`); every entry keeps its
+  tooltip, and section captions/footer hide rather than truncate.
+- The top bar drops the app icon/subtitle and the "no case open" chip on narrow
+  windows; the OpenFOAM runtime badge (the honest three-state indicator) is
+  **always** visible.
+
+### 11.5 Charts, inputs, DPI
+
 - `LivePlotPanel` keeps its matplotlib figure in sync with the widget's pixel
-  size (`resizeEvent` → `set_size_inches` + `tight_layout()` + redraw) — charts
-  fill the card at any size and stay crisp.
-- Case Setup uses internal sub-tabs (identity/physics · mesh & run · function
-  objects) so a 1400px-tall form fits an 800px window.
-- Screenshots are captured offscreen in CI (`screenshots` workflow) and committed
-  to the repo; they are pixel captures, never mock-ups.
+  size; minimum 240×160 so a plot fits a 600px-tall window.
+- QSS cannot draw triangles (no `transform`, no triangle borders). Spin-box
+  arrows are 1x/2x PNG assets (`ui/assets`) referenced through `stylesheet()`,
+  which resolves absolute paths — QSS `url()` is relative to the process CWD,
+  so relative paths silently broke icons when launched from elsewhere.
+- `AA_UseHighDpiPixmaps` is set in `app.py`; sizes derive from font metrics and
+  device-independent units, and percentage/magic-pixel sizing is avoided
+  (`height: 50%` silently collapsed a spin-button during this rebuild).
+
+### 11.6 Verification
+
+`tests/test_ui_layout.py` asserts, at 1366×768, 1280×720 and 1024×600, that:
+
+1. no page is wider than its viewport (nothing clipped at the right edge),
+2. no two sibling widgets in a page overlap by more than 3px,
+3. every page is hosted in a `PageScrollArea` with horizontal scrolling off,
+4. the sidebar collapses below the breakpoint and restores above it,
+5. `fit_window_size` never returns a window larger than the screen.
+
+Screenshots in `docs/screenshots/` are captured offscreen by
+`scripts/take_screenshots.py`; they are pixel captures, never mock-ups. The
+script also emits `docs/screenshots/small/{1024x600,1366x768}/` so the reflow is
+visible rather than merely asserted. The `screenshots` workflow provisions and
+verifies the real v14 runtime before capturing, and the script refuses to run
+without that verified runtime — screenshots are never taken of a
+partially-installed state.
+
+### 11.7 Before/after measurements (1280×720, 701px viewport)
+
+Measured with the real Qt layout engine before and after the rebuild:
+
+| Page | v1.7 sizeHint height | v1.8 |
+|---|---|---|
+| Tool check | 1508 px | fits, scrolls |
+| Predict | 1222 px | fits, scrolls |
+| Models & BCs | 1057 px | fits, scrolls |
+| Geometry & Mesh | 992 px | fits, scrolls |
+| Post-processing | 928 px (1332 px wide) | 970 px at 1028 px wide — fits |
+| AI Lab | 907 px | fits, scrolls |
+| Validation | 837 px | fits, scrolls |
+
+v1.7: window forced to 1024×800 on every screen (12/15 pages clipped).
+v1.8: window 1256×696 on a 1280×720 screen; 0/15 pages clipped at 1024×600,
+1280×720 or 1366×768, with zero sibling overlaps detected.

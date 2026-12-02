@@ -38,6 +38,7 @@ from openfoam_gui.casegen.spec import (
     ProbesSpec,
     RunSpec,
 )
+from openfoam_gui.ui.layout import ResponsiveSplit
 from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 from openfoam_gui.ui.widgets.cards import StatTile
 
@@ -70,9 +71,11 @@ class CaseSetupPage(QWidget):
     # ---------------------------------------------------------------- tabs
     def _build_new_case_tab(self) -> QWidget:
         tab = QWidget()
-        outer = QHBoxLayout(tab)
-        outer.setContentsMargins(2, 8, 2, 2)
-        outer.setSpacing(14)
+        # Form + live summary sit side by side on desktop and stack on narrow
+        # windows, so input values never get squeezed into an unreadable column.
+        outer = QVBoxLayout(tab)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
         # ------------------------------------------------------------- form
         sections = QTabWidget()
@@ -307,7 +310,9 @@ class CaseSetupPage(QWidget):
         sections.addTab(tab2, "2 · Mesh and run")
         sections.addTab(tab3, "3 · Function objects")
 
-        left_col = QVBoxLayout()
+        left_panel = QWidget()
+        left_col = QVBoxLayout(left_panel)
+        left_col.setContentsMargins(0, 0, 0, 0)
         left_col.setSpacing(8)
         left_col.addWidget(sections, 1)
         self.create_button = QPushButton("Create case")
@@ -318,10 +323,11 @@ class CaseSetupPage(QWidget):
         self.create_error.setWordWrap(True)
         left_col.addWidget(self.create_button)
         left_col.addWidget(self.create_error)
-        outer.addLayout(left_col, 3)
 
         # ------------------------------------------------------- side summary
-        side_col = QVBoxLayout()
+        side_panel = QWidget()
+        side_col = QVBoxLayout(side_panel)
+        side_col.setContentsMargins(0, 0, 0, 0)
         side_col.setSpacing(10)
         summary = Card("Live summary")
         self.sum_cells = StatTile("Cell count", "1,600")
@@ -359,7 +365,8 @@ class CaseSetupPage(QWidget):
         physics_note.add_widget(note)
         side_col.addWidget(physics_note)
         side_col.addStretch(1)
-        outer.addLayout(side_col, 2)
+        self.split = ResponsiveSplit(left_panel, side_panel, breakpoint=1040)
+        outer.addWidget(self.split, 1)
 
         self._wire_estimate_refresh()
         self._on_archetype_changed()

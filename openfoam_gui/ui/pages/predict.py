@@ -84,8 +84,12 @@ class PredictPage(QWidget):
         self.runs_table.horizontalHeader().setStretchLastSection(True)
         self.runs_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.runs_table.setMinimumHeight(120)
-        runs_card.add_widget(self.runs_table, 1)
-        layout.addWidget(runs_card, 1)
+        # Natural height, capped: an empty result list must not push the
+        # training controls a full screen down. Rows remain reachable by
+        # scrolling inside the table.
+        self.runs_table.setMaximumHeight(220)
+        runs_card.add_widget(self.runs_table)
+        layout.addWidget(runs_card)
 
         # ----------------------------------------------------------- train
         train_card = Card("2 · Train a model",

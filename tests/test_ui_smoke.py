@@ -53,7 +53,11 @@ def test_main_window_constructs_and_shows(window):
 )
 def test_navigate_to_every_page(window, page):
     window.navigate_to(page)
-    assert window.stack.currentWidget() is window.pages[page]
+    # Pages live inside a PageScrollArea host so tall content scrolls instead
+    # of being clipped by the window; navigating must select the host.
+    host = window.stack.currentWidget()
+    assert host.page is window.pages[page]
+    assert window.page_hosts[page] is host
 
 
 def test_environment_page_reports_not_installed_honestly(window):

@@ -23,6 +23,10 @@ class Card(QFrame):
         if title:
             label = QLabel(title)
             label.setProperty("class", "cardTitle")
+            # FlowLayout children negotiate height themselves; a title must
+            # always claim its own row or it renders underneath the content.
+            label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            label.setMinimumHeight(label.fontMetrics().height() + 2)
             self.layout_.addWidget(label)
         if subtitle:
             sub = QLabel(subtitle)

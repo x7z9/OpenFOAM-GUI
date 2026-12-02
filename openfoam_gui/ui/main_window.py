@@ -24,6 +24,12 @@ from openfoam_gui.ui.badge import (
 )
 from openfoam_gui.ui.context import AppContext
 from openfoam_gui.ui.icons import icon
+from openfoam_gui.ui.layout import (
+    MIN_WINDOW_HEIGHT,
+    MIN_WINDOW_WIDTH,
+    PageScrollArea,
+    fit_window_size,
+)
 from openfoam_gui.ui.pages.ai import AILabPage
 from openfoam_gui.ui.pages.case_setup import CaseSetupPage
 from openfoam_gui.ui.pages.environment import EnvironmentPage
@@ -39,7 +45,7 @@ from openfoam_gui.ui.pages.settings import SettingsPage
 from openfoam_gui.ui.pages.terminal import TerminalPage
 from openfoam_gui.ui.pages.tools import ToolCheckPage
 from openfoam_gui.ui.pages.validation import ValidationPage
-from openfoam_gui.ui.theme import APP_STYLE
+from openfoam_gui.ui.theme import stylesheet
 from openfoam_gui.ui.widgets.step_nav import EXTRA_TOOLS, STEPS, StepNav
 
 PAGE_ORDER = [key for key, _, _ in STEPS] + [key for key, _ in EXTRA_TOOLS] + ["settings"]
@@ -70,22 +76,28 @@ def _available_geometry():
 
 class MainWindow(QMainWindow):
     def _fit_to_screen(self) -> None:
-        """Open sized to (most of) the current screen — never larger, never tiny."""
+        """Open sized to the screen — always smaller than the display.
+
+        The previous implementation floored the window at 1024x800, so on a
+        1280x720 or 1366x768 screen the window was *taller than the display*
+        and everything below the fold (status bar, action buttons) was
+        unreachable. The minimum is now a support floor that fits common
+        laptops, and the size is clamped to the real available geometry.
+        """
         available = _available_geometry()
-        if available is None:
-            self.resize(1440, 900)
-        else:
-            width = min(1500, max(1024, available.width() - 48))
-            height = min(920, max(800, available.height() - 48))
-            self.resize(width, height)
-        self.setMinimumSize(1024, 800)
+        size = fit_window_size(available.size() if available is not None else None)
+        self.resize(size)
+        self.setMinimumSize(
+            min(MIN_WINDOW_WIDTH, size.width()),
+            min(MIN_WINDOW_HEIGHT, size.height()),
+        )
 
     def __init__(self):
         super().__init__()
         self.ctx = AppContext()
         self.setWindowTitle(f"OpenFOAM GUI — Foundation v14  ·  v{__version__}")
         self._fit_to_screen()
-        self.setStyleSheet(APP_STYLE)
+        self.setStyleSheet(stylesheet())
 
         central = QWidget()
         central.setObjectName("root")
@@ -104,6 +116,7 @@ class MainWindow(QMainWindow):
         body.addWidget(self.nav)
 
         self.stack = QStackedWidget()
+        self.page_hosts: dict[str, PageScrollArea] = {}
         self.pages = {
             "environment": EnvironmentPage(self.ctx),
             "case": CaseSetupPage(self.ctx),
@@ -122,7 +135,10 @@ class MainWindow(QMainWindow):
             "settings": SettingsPage(self.ctx),
         }
         for key in PAGE_ORDER:
-            self.stack.addWidget(self.pages[key])
+            host = PageScrollArea(self.pages[key], self.stack)
+            host.viewport().installEventFilter(host)
+            self.page_hosts[key] = host
+            self.stack.addWidget(host)
         body.addWidget(self.stack, 1)
 
         body_wrap = QWidget()
@@ -148,8 +164,10 @@ class MainWindow(QMainWindow):
         self._badge_timer.timeout.connect(self._update_running_indicator)
         self._badge_timer.start()
 
+        self._current_key = "environment"
+        self._apply_responsive_layout()
         self.nav.set_current("environment")
-        self.stack.setCurrentWidget(self.pages["environment"])
+        self.stack.setCurrentWidget(self.page_hosts["environment"])
         self._refresh_step_states()
         self._set_status("Ready — start with Environment & Runtime (Ctrl+1).")
         # First-run experience: verify the runtime and, when OpenFOAM Foundation
@@ -170,6 +188,30 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # auto-setup must never crash startup
             self._set_status(f"OpenFOAM auto-setup could not start: {exc}")
 
+    # ------------------------------------------------------- responsiveness
+    # Below this client width the 238px rail plus a dense page leaves too little
+    # room for content, so the rail collapses to icons (tooltips keep it usable).
+    COMPACT_SIDEBAR_BELOW = 1100
+
+    def _apply_responsive_layout(self) -> None:
+        """Adapt chrome to the current width: icon rail + compact header chips."""
+        width = self.width()
+        compact = width < self.COMPACT_SIDEBAR_BELOW
+        if getattr(self, "nav", None) is not None:
+            self.nav.set_compact(compact)
+        # The runtime badge must always stay readable (it reports whether
+        # OpenFOAM works); secondary chips shrink or drop their text instead.
+        if getattr(self, "case_chip", None) is not None:
+            self.case_chip.setVisible(not compact)
+        if getattr(self, "subtitle", None) is not None:
+            self.subtitle.setVisible(not compact)
+        if getattr(self, "app_icon", None) is not None:
+            self.app_icon.setVisible(not compact)
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        self._apply_responsive_layout()
+
     # ------------------------------------------------------------- top bar
     def _build_topbar(self) -> QFrame:
         bar = QFrame()
@@ -181,6 +223,7 @@ class MainWindow(QMainWindow):
 
         logo = QLabel()
         logo.setPixmap(icon("logo", "#0e7490", 30).pixmap(30, 30))
+        self.app_icon = logo
         layout.addWidget(logo)
 
         title_col = QVBoxLayout()
@@ -190,6 +233,7 @@ class MainWindow(QMainWindow):
         self.title_label.setObjectName("appTitle")
         subtitle = QLabel("FOUNDATION v14 · CFD WORKFLOW")
         subtitle.setObjectName("appSubtitle")
+        self.subtitle = subtitle
         title_col.addWidget(self.title_label)
         title_col.addWidget(subtitle)
         layout.addLayout(title_col)
@@ -270,10 +314,13 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ navigation
     def navigate_to(self, key: str) -> None:
         page = self.pages.get(key)
-        if page is None:
+        host = self.page_hosts.get(key)
+        if page is None or host is None:
             return
-        self.stack.setCurrentWidget(page)
+        self.stack.setCurrentWidget(host)
+        host.scroll_to_top()  # never land mid-page after switching sections
         self.nav.set_current(key)
+        self._current_key = key
         self._refresh_step_states()
 
     def _refresh_step_states(self) -> None:
