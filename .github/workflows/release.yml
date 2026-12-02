@@ -30,34 +30,12 @@ jobs:
       - name: Build the PyInstaller bundle
         shell: bash
         run: pyinstaller packaging/openfoam-gui.spec --noconfirm
-      - name: Exclude fresh build outputs from real-time AV (CI runner only, this VM only)
-        shell: pwsh
-        run: |
-          # Fresh PyInstaller bootloaders carry no AV reputation; the post-20261129
-          # runner images' Defender state refuses to start them (pinned root cause of
-          # the recurring empty-rc/134/127 failures on otherwise byte-identical builds).
-          # Exclusions are scoped to this ephemeral runner's dist/ and install dir only,
-          # are REMOVED before the Defender artifact scan and after the install smoke,
-          # and the scan then runs unexcluded. This never affects a user machine.
-          $distFull = (Resolve-Path dist).Path
-          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\OpenFOAM GUI'
-          try {
-            Add-MpPreference -ExclusionPath $distFull -ErrorAction Stop
-            Write-Host "::warning::CI: real-time AV exclusion added for $distFull (this VM only)"
-          } catch {
-            Write-Host "::warning::Add-MpPreference failed for ${distFull}: $($_.Exception.Message) — continuing; the smoke gate will adjudicate"
-          }
-          try {
-            Add-MpPreference -ExclusionPath $installDir -ErrorAction Stop
-            Write-Host "::warning::CI: real-time AV exclusion added for $installDir (this VM only)"
-          } catch {
-            Write-Host "::warning::Add-MpPreference failed for ${installDir}: $($_.Exception.Message) — continuing; the install smoke will adjudicate"
-          }
       - name: Frozen binary smoke test (offscreen)
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
           MPLBACKEND: Agg
+          OPENFOAM_GUI_DISABLE_AUTO_PROVISION: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = 'dist\openfoam-gui\openfoam-gui.exe'
@@ -66,14 +44,6 @@ jobs:
             Write-Host '=== dist\openfoam-gui contents:'
             if (Test-Path 'dist\openfoam-gui') { Get-ChildItem 'dist\openfoam-gui' | Format-Table Name, Length, LastWriteTime }
             else { Write-Host '(dist\openfoam-gui does not exist)' }
-            try {
-              Write-Host '=== Defender threat detections (Get-MpThreatDetection):'
-              Get-MpThreatDetection | Format-List ActionSuccess, CurrentThreatExecutionStatus, DomainUser, InitialDetectionTime, LastThreatStatusChangeTime, ProcessID, Resources, ThreatID, ThreatName
-            } catch { Write-Host "Get-MpThreatDetection unavailable: $($_.Exception.Message)" }
-            try {
-              Write-Host '=== Defender preferences (relevant):'
-              Get-MpPreference | Select-Object DisableRealtimeMonitoring, ScanAvgCPULoadFactor | Format-List
-            } catch { Write-Host "Get-MpPreference unavailable: $($_.Exception.Message)" }
             exit 1
           }
           function Cap-1($s, $n) { $t = ("$s" -replace '\s+', ' ').Trim(); if ($null -eq $t) { return '' } if ($t.Length -gt $n) { return $t.Substring($t.Length - $n) } return $t }
@@ -147,7 +117,7 @@ jobs:
           # test below, and the hard 30 MB size gate in the build step (which
           # catches a onefile that was built without its runtime — exactly
           # what shipped as v1.3.0-v1.5.0's ~7.9 MB portable exe).
-          export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
+          export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1
           VER="${GITHUB_REF_NAME#v}"
           EXE="dist-onefile/OpenFOAM-GUI-${VER}-windows-x64.exe"
           rc1=0; timeout 180 "./${EXE}" --self-check || rc1=$?
@@ -157,13 +127,6 @@ jobs:
             echo "::warning::single-file portable exe did not complete its offscreen smoke test (rc1=$rc1 rc2=$rc2). Known onefile-bootloader/Defender interaction on the runner — not a code failure; the bundle exe smoke test and the MSI installed-exe smoke test are the authoritative gates and must pass for the release to ship. The onefile artifact is still uploaded for users who want the no-install build."
           fi
           cp "${EXE}" dist/
-      - name: Remove AV exclusion on dist (restore Defender for the artifact scan)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $distFull = (Resolve-Path dist).Path
-          Remove-MpPreference -ExclusionPath $distFull
-          Write-Host "exclusion removed for $distFull — Defender scan will run unexcluded"
       - name: Antivirus scan (Microsoft Defender)
         shell: pwsh
         run: |
@@ -245,6 +208,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $env:QT_QPA_PLATFORM = 'offscreen'
           $env:MPLBACKEND = 'Agg'
+          $env:OPENFOAM_GUI_DISABLE_AUTO_PROVISION = '1'
           $ver = $env:GITHUB_REF_NAME -replace '^v', ''
           $msi = (Resolve-Path "dist/OpenFOAM-GUI-$ver-windows-x64.msi").Path
           Write-Host "=== installing $msi"
@@ -294,13 +258,6 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Host '::error::MSI uninstall failed'; Get-Content msi-uninstall.log -Tail 80; exit 1 }
           if (Test-Path $exe) { Write-Host '::error::installed exe still present after uninstall'; exit 1 }
           Write-Host 'uninstall clean: exe removed'
-      - name: Remove AV exclusion on the install dir (post-install)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\OpenFOAM GUI'
-          Remove-MpPreference -ExclusionPath $installDir
-          Write-Host "exclusion removed for $installDir"
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -334,7 +291,7 @@ jobs:
       - name: Frozen binary smoke test (offscreen)
         shell: bash
         run: |
-          export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
+          export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1
           rc1=0; rc2=0
           out1=$(./dist/openfoam-gui/openfoam-gui --self-check 2>&1) || rc1=$?
           printf '%s\n' "$out1"
