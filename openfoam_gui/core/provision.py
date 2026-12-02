@@ -78,7 +78,14 @@ def provision_script() -> str:
     return f"""set -e
 export DEBIAN_FRONTEND=noninteractive
 echo '==> Downloading the OpenFOAM Foundation signing key'
-wget -O - {key_url} > /etc/apt/trusted.gpg.d/openfoam.asc
+if command -v wget >/dev/null 2>&1; then
+  wget --timeout=30 --tries=3 -O - {key_url} > /etc/apt/trusted.gpg.d/openfoam.asc
+elif command -v curl >/dev/null 2>&1; then
+  curl -fsSL --connect-timeout 30 --max-time 120 --retry 2 {key_url} > /etc/apt/trusted.gpg.d/openfoam.asc
+else
+  echo 'Neither wget nor curl is available to fetch the Foundation signing key' >&2
+  exit 1
+fi
 echo '==> Removing stale Foundation repository entries'
 rm -f /etc/apt/sources.list.d/*dl_openfoam_org*list || true
 echo '==> Adding the OpenFOAM Foundation Ubuntu repository'
