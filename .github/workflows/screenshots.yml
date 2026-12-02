@@ -3,13 +3,13 @@ name: Screenshots
 # Captures docs/screenshots/*.png from the real UI on the selected ref. The
 # workflow provisions the official OpenFOAM Foundation v14 runtime first, then
 # the capture script runs a real verification probe before taking screenshots.
-# Generated images are uploaded as an artifact; this workflow never pushes to
-# or creates a separate branch.
+# Generated images are uploaded as an artifact and committed back only to the
+# selected ref (never to a different branch).
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   capture:
@@ -41,6 +41,17 @@ jobs:
         run: |
           QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1 \
             python scripts/take_screenshots.py --outdir docs/screenshots
+      - name: Commit verified screenshots to the selected ref
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/*.png
+          if git diff --cached --quiet; then
+            echo "Screenshots are already current."
+          else
+            git commit -m "docs: capture screenshots with verified OpenFOAM v14 runtime"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Upload verified screenshots
         uses: actions/upload-artifact@v4
         with:
