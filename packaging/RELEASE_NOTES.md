@@ -1,3 +1,17 @@
+## OpenFOAM GUI v1.7.1 — CI verification of the frozen `--mcp` path
+
+**No application changes.** This patch release exists so the new release gates execute against real artifacts:
+
+- Linux bundle: `openfoam-gui --mcp` must answer `initialize` (returns `serverInfo`) and `ping`.
+- Installed `.deb`: `--mcp` must advertise `tools/list`.
+- Installed Windows MSI: `--mcp` must advertise `tools/list`.
+
+If you installed v1.7.0 and used `openfoam-gui --mcp` there, v1.7.1 ships the verified build of the same code.
+Verify with `SHA256SUMS.txt` / `Get-FileHash`; `openfoam-gui --version` prints `1.7.1`. Artifacts remain
+**not code-signed** (see the warnings in this document).
+
+---
+
 ## OpenFOAM GUI v1.7.0 — the whole workflow, controllable by AI (AI tool use + MCP server)
 
 **AI integration now reaches every part of the workflow.** Until now the AI Lab was a chat box with an
