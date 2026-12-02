@@ -89,13 +89,20 @@ jobs:
     # variable (2-4 min on a good day; >30 min of stalled downloads on a bad
     # one — that is why the job used to be cancelled at the 30-minute job
     # timeout mid-install, twice). Two defences, no correctness trade-off:
-    #   1) the installed /opt/openfoam14 tree is cached (actions/cache, exact
-    #      key — restore and dpkg-level verify steps below still prove the
-    #      restored tree is the real v14 toolchain);
+    #   1) apt's own .deb download cache is cached (actions/cache, exact
+    #      key) — every cached .deb is still checksum-verified by apt
+    #      against the signed repo index at install time, so correctness is
+    #      enforced by the existing verify steps (bashrc -> WM_PROJECT_VERSION=14,
+    #      foamVersion, tool probes, solver integration tests), never by the cache;
     #   2) a 60-minute ceiling and hard per-connection apt timeouts, so a slow
     #      mirror degrades to "slow" instead of "hangs forever".
-    # If the cached tree ever fails verification, drop the cache (bump the key
-    # suffix, e.g. v1 -> v2) rather than weakening the verify step.
+    # A previous cache design stored the installed /opt/openfoam14 tree and
+    # bypassed dpkg entirely — the system runtime libraries apt would normally
+    # pull in (libopenmpi) were missing and the solver integration tests failed.
+    # Do not restore an installed tree without registering dependencies; caching
+    # the .deb archives keeps the FULL apt install path (deps included) while
+    # skipping the network. If verification ever fails, drop the cache (bump the
+    # key suffix, e.g. v1 -> v2) rather than weakening any verify step.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -103,11 +110,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore cached OpenFOAM v14 tree
+      - name: Restore cached apt archives
         uses: actions/cache@v4
         with:
-          path: openfoam14-tree
-          key: openfoam14-ubuntu-2404-amd64-v1
+          path: apt-archives
+          key: apt-archives-ubuntu-2404-v1
+      - name: Stage cached .debs into apt's archive directory
+        run: |
+          sudo mkdir -p /var/cache/apt/archives/partial
+          if [ -d apt-archives ]; then
+            sudo cp -a apt-archives/. /var/cache/apt/archives/
+            echo "staged $(ls /var/cache/apt/archives/*.deb | wc -l) cached .deb(s)"
+          else
+            echo "no apt-archives cache (miss) — apt will download normally"
+          fi
       - name: Install Qt runtime system libraries
         run: |
           sudo apt-get update
@@ -121,17 +137,9 @@ jobs:
           if grep -q 'VERSION_ID="26.04"' /etc/os-release; then
             sudo sed -i 's/^\(deb\).*\(http\)/\1 [arch=amd64] \2/' /etc/apt/sources.list.d/*dl_openfoam_org*.list
           fi
-      - name: Install OpenFOAM 14 (restored from cache, or real apt install)
+      - name: Install OpenFOAM 14 (real apt install; cached archives skip the network)
         run: |
           set -e
-          if [ -d openfoam14-tree ]; then
-            echo "== restoring OpenFOAM v14 from the CI cache =="
-            sudo rm -rf /opt/openfoam14
-            sudo mv openfoam14-tree /opt/openfoam14
-            test -f /opt/openfoam14/etc/bashrc
-            echo "restored /opt/openfoam14 (bashrc present)"
-            exit 0
-          fi
           for attempt in 1 2 3; do
             echo "== apt-get attempt ${attempt} =="
             if sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update && \
@@ -144,9 +152,13 @@ jobs:
             fi
             sleep 20
           done
-          echo "== preparing the installed tree for the actions/cache post-job save =="
-          sudo cp -a /opt/openfoam14 ./openfoam14-tree
-          sudo chown -R "$(id -u):$(id -g)" ./openfoam14-tree
+      - name: Stage apt archives for the cache save (post-job)
+        if: success()
+        run: |
+          rm -rf apt-archives && mkdir -p apt-archives
+          sudo cp -a /var/cache/apt/archives/. apt-archives/
+          sudo rm -rf apt-archives/partial apt-archives/lock apt-archives/lock-frontend
+          sudo chown -R "$(id -u):$(id -g)" apt-archives
       - name: Verify installation exactly as the GUI does
         run: |
           . /opt/openfoam14/etc/bashrc

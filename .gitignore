@@ -41,8 +41,8 @@ node_modules/
 *.tar.gz
 packaging/windows/Product.wxs
 
-# CI: OpenFOAM tree staged for the actions/cache save (integration-v14)
-openfoam14-tree/
+# CI: apt archives staged for the actions/cache save (integration-v14)
+apt-archives/
 
 # Never commit AI provider credentials
 ai_secrets.json
