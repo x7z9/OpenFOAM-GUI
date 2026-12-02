@@ -76,14 +76,31 @@ jobs:
             } catch { Write-Host "Get-MpPreference unavailable: $($_.Exception.Message)" }
             exit 1
           }
-          Write-Host "=== running $exe --self-check"
-          & $exe --self-check
-          $rc1 = $LASTEXITCODE
-          Write-Host "--self-check exit code: $rc1"
-          Write-Host "=== running $exe --smoke-ui"
-          & $exe --smoke-ui
-          $rc2 = $LASTEXITCODE
-          Write-Host "--smoke-ui exit code: $rc2"
+          function Cap-1($s, $n) { $t = ("$s" -replace '\s+', ' ').Trim(); if ($null -eq $t) { return '' } if ($t.Length -gt $n) { return $t.Substring($t.Length - $n) } return $t }
+          $full = (Resolve-Path $exe).Path
+          $size = (Get-Item $exe).Length
+          Write-Host "=== exe pre-flight: path=$full size=${size} bytes"
+          $rc1 = $null; $rc2 = $null
+          try {
+            Write-Host "=== running $full --self-check"
+            $out = & $full --self-check 2>&1 | Out-String
+            $rc1 = $LASTEXITCODE
+            Write-Host $out
+            Write-Host "--self-check exit code: [$rc1]"
+            if ($rc1 -ne 0) { Write-Host "::error::self-check rc=${rc1} output: $(Cap-1 $out 1500)" }
+          } catch {
+            Write-Host "::error::self-check invocation threw: $($_.Exception.GetType().FullName): $(Cap-1 $_.Exception.Message 800)"
+          }
+          try {
+            Write-Host "=== running $full --smoke-ui"
+            $out = & $full --smoke-ui 2>&1 | Out-String
+            $rc2 = $LASTEXITCODE
+            Write-Host $out
+            Write-Host "--smoke-ui exit code: [$rc2]"
+            if ($rc2 -ne 0) { Write-Host "::error::smoke-ui rc=${rc2} output: $(Cap-1 $out 1500)" }
+          } catch {
+            Write-Host "::error::smoke-ui invocation threw: $($_.Exception.GetType().FullName): $(Cap-1 $_.Exception.Message 800)"
+          }
           if ($rc1 -ne 0 -or $rc2 -ne 0) { Write-Host "::error::frozen bundle smoke test failed (self-check=$rc1, smoke-ui=$rc2)"; exit 1 }
       - name: Sign bundle exe (Authenticode, if cert configured)
         shell: pwsh
