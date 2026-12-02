@@ -33,6 +33,7 @@ PAGES = [
     ("monitor", "06-monitor"),
     ("terminal", "07-terminal"),
     ("ai", "08-ai-lab"),
+    ("generator", "09-case-generator"),
 ]
 
 

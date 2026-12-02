@@ -21,6 +21,7 @@ from openfoam_gui.ui.icons import icon
 from openfoam_gui.ui.pages.ai import AILabPage
 from openfoam_gui.ui.pages.case_setup import CaseSetupPage
 from openfoam_gui.ui.pages.environment import EnvironmentPage
+from openfoam_gui.ui.pages.generator import GeneratorPage
 from openfoam_gui.ui.pages.mesh import MeshPage
 from openfoam_gui.ui.pages.models import ModelsPage
 from openfoam_gui.ui.pages.monitor import MonitorPage
@@ -50,6 +51,7 @@ PAGE_TITLES = {
     "terminal": "Terminal",
     "reports": "Data & Reports",
     "predict": "Predict (Machine Learning)",
+    "generator": "Case Generator",
     "ai": "AI Lab — CFD chat",
     "settings": "Settings",
 }
@@ -109,6 +111,7 @@ class MainWindow(QMainWindow):
             "terminal": TerminalPage(self.ctx),
             "reports": ReportsPage(self.ctx),
             "predict": PredictPage(self.ctx),
+            "generator": GeneratorPage(self.ctx),
             "ai": AILabPage(self.ctx),
             "settings": SettingsPage(self.ctx),
         }

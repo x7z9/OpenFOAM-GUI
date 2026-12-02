@@ -23,7 +23,7 @@ What the two smoke commands prove and what they do not:
 - `--self-check` — imports, detection probe (reports honestly when v14 is
   absent — expected on a clean runner), template case generation + validation.
   Exit 0 = the bundle is fundamentally sound on that OS.
-- `--smoke-ui` — boots the real `MainWindow`, walks all 9 pages
+- `--smoke-ui` — boots the real `MainWindow`, walks all 15 pages
   (environment → settings), prints `SMOKE_UI OK`, exits 0. Offscreen, but the
   real Qt plugins from the bundle are loaded — this is what catches "Qt plugin
   missing from the installer" class of bugs.
@@ -38,6 +38,8 @@ What the two smoke commands prove and what they do not:
 - `app_entry.py` — PyInstaller entry (`openfoam_gui.app:main`).
 - `openfoam-gui.spec` — one-dir spec (Linux + Windows). Build from repo root:
   `pyinstaller packaging/openfoam-gui.spec --noconfirm`.
+- All frozen artifacts (and the wheel) embed the offline Masterclass **Case Generator**
+  static export at `openfoam_gui/web/masterclass` — no network is used to serve it.
 - `openfoam-gui-onefile.spec` — portable single-file exe (Windows). Same Analysis as
   the one-dir spec; onefile output. Build with:
   `OPENFOAM_GUI_ONEFILE_NAME=OpenFOAM-GUI-<v>-windows-x64 pyinstaller packaging/openfoam-gui-onefile.spec --noconfirm --distpath dist-onefile`.

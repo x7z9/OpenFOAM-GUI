@@ -216,6 +216,18 @@ def _draw_ai(p, path, s):
     _poly(p, path)
 
 
+def _draw_generator(p, path, s):
+    # rounded square with a lightning bolt — "instant generation"
+    path.addRoundedRect(s * 0.16, s * 0.16, s * 0.68, s * 0.68, 4.0, 4.0)
+    path.moveTo(s * 0.57, s * 0.26)
+    path.lineTo(s * 0.41, s * 0.55)
+    path.lineTo(s * 0.53, s * 0.55)
+    path.lineTo(s * 0.43, s * 0.76)
+    path.lineTo(s * 0.63, s * 0.45)
+    path.lineTo(s * 0.51, s * 0.45)
+    _poly(p, path)
+
+
 def _draw_logo(p, path, s):
     # hexagonal foam cell cluster with wave
     import math
@@ -253,6 +265,7 @@ ICON_BUILDERS = {
     "predict": _draw_predict,
     "ai": _draw_ai,
     "terminal": _draw_terminal,
+    "generator": _draw_generator,
     "logo": _draw_logo,
 }
 
