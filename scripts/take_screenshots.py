@@ -22,7 +22,9 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("MPLBACKEND", "Agg")
-os.environ.setdefault("OPENFOAM_GUI_DISABLE_AUTO_PROVISION", "1")
+# Screenshot capture must never modify its host; the workflow provisions its
+# test runtime explicitly before this script starts.
+os.environ["OPENFOAM_GUI_DISABLE_AUTO_PROVISION"] = "1"
 
 PAGES = [
     ("environment", "01-environment"),
@@ -72,6 +74,13 @@ def main() -> int:
     app = QApplication(sys.argv)
     window = MainWindow()
     window.ctx.settings.workspace = str(workspace)
+
+    # The screenshots workflow provisions the official Foundation package first.
+    # Probe the real host so the environment screenshot reflects verified runtime
+    # state, rather than the window's initial (not yet checked) placeholder badge.
+    from openfoam_gui.core.openfoam import TargetEnvironment, detect
+
+    window.ctx.set_detection(detect(TargetEnvironment("linux"), timeout_s=45.0))
 
     case = generate_case(CaseConfig(name="demo_cavity"), workspace)
     (case.root / "logs").mkdir(exist_ok=True)

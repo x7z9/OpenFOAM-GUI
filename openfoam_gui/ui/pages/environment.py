@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication,
     QComboBox,
     QGridLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
@@ -19,12 +20,8 @@ from PySide6.QtWidgets import (
 )
 
 from openfoam_gui.core import provision
-from openfoam_gui.core.openfoam import (
-    TargetEnvironment,
-    detect,
-    official_install_steps,
-    sudo_noninteractive_works,
-)
+from openfoam_gui.core.openfoam import TargetEnvironment, detect
+from openfoam_gui.core.settings import config_dir
 from openfoam_gui.core.wsl import list_distros
 from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 from openfoam_gui.ui.widgets.cards import StatTile
@@ -156,43 +153,32 @@ class EnvironmentPage(QWidget):
 
         # -------------------------------------------------------- install card
         self.install_card = Card(
-            "Install OpenFOAM 14 (official Foundation packages)",
-            "Exact commands from openfoam.org — refuses anything else; sudo only with your approval.",
+            "Automatic OpenFOAM Foundation v14 setup",
+            "The official openfoam.org package is installed automatically on first start; "
+            "administrator approval may be requested.",
         )
-        steps = official_install_steps()
-        steps_text = "\n".join(f"{i + 1}. {step.title}\n     {step.command}" for i, step in enumerate(steps))
-        self.steps_view = QPlainTextEdit()
-        self.steps_view.setReadOnly(True)
-        self.steps_view.setPlainText(steps_text)
-        mono = QFont("DejaVu Sans Mono")
-        mono.setStyleHint(QFont.StyleHint.Monospace)
-        mono.setPointSizeF(9.5)
-        self.steps_view.setFont(mono)
-        # no scrollbars — the full official command list is always visible
-        self.steps_view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.steps_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        doc_lines = steps_text.count("\n") + 1
-        self.steps_view.setFixedHeight(doc_lines * 15 + 14)
-        self.install_card.add_widget(self.steps_view)
+        self.install_explanation = QLabel(
+            "This app downloads and installs the official openfoam14 package, then re-runs "
+            "the version and solver-tool checks. No command-line installation is required."
+        )
+        self.install_explanation.setWordWrap(True)
+        self.install_card.add_widget(self.install_explanation)
 
         install_row = QHBoxLayout()
-        self.copy_button = QPushButton("Copy all commands")
-        self.copy_button.clicked.connect(self._copy_steps)
-        self.install_button = QPushButton("Install with sudo (non-interactive)")
+        self.install_button = QPushButton("Retry automatic installation")
         self.install_button.setObjectName("primary")
         self.install_button.setToolTip(
-            "Runs the steps with sudo -n. Requires passwordless sudo (sudo configuration); "
-            "otherwise copy the commands into a terminal and run them there."
+            "Re-check the runtime and, if needed, install the official OpenFOAM Foundation v14 "
+            "package using the system authorization prompt."
         )
-        self.install_button.clicked.connect(self._run_install)
+        self.install_button.clicked.connect(self._retry_auto_provision)
+        install_row.addWidget(self.install_button)
+        install_row.addStretch(1)
+        self.install_card.add_layout(install_row)
         self.install_log = QPlainTextEdit()
         self.install_log.setReadOnly(True)
         self.install_log.setMaximumHeight(160)
         self.install_log.setVisible(False)
-        install_row.addWidget(self.copy_button)
-        install_row.addWidget(self.install_button)
-        install_row.addStretch(1)
-        self.install_card.add_layout(install_row)
         self.install_card.add_widget(self.install_log)
         layout.addWidget(self.install_card)
 
@@ -328,12 +314,25 @@ class EnvironmentPage(QWidget):
                 "danger",
             )
         else:
-            self.verdict_banner.set_text(
-                "OpenFOAM Foundation v14 is not installed in this target. "
-                "Use the install steps below.",
-                "warning",
-            )
-        self.install_card.setVisible(not report.v14_ok)
+            if (not getattr(self.ctx.settings, "auto_provision_openfoam", True)
+                    or provision.auto_provision_disabled()):
+                self.verdict_banner.set_text(
+                    "OpenFOAM Foundation v14 is not installed, and automatic provisioning is disabled.",
+                    "warning",
+                )
+                self.install_button.setEnabled(False)
+                self.install_log.setVisible(True)
+                self.install_log.setPlainText(
+                    "Automatic installation is disabled by application settings, the launch environment, "
+                    "or the administrator's /etc/default/openfoam-gui configuration. Re-enable it and "
+                    "restart the app to provision OpenFOAM automatically."
+                )
+            else:
+                self.verdict_banner.set_text(
+                    "OpenFOAM Foundation v14 is not installed — starting automatic setup.",
+                    "warning",
+                )
+        self.install_card.setVisible(not report.v14_ok or bool(report.missing_tools))
         self._maybe_auto_provision(report)
 
     # ------------------------------------------------------- WSL bootstrap
@@ -400,7 +399,8 @@ class EnvironmentPage(QWidget):
         self._run_detection()
 
     def _maybe_auto_provision(self, report) -> None:
-        if report.v14_ok or self._auto_provision_attempted:
+        runtime_ready = report.v14_ok and not report.missing_tools
+        if runtime_ready or self._auto_provision_attempted:
             return
         if not getattr(self.ctx.settings, "auto_provision_openfoam", True):
             return
@@ -417,18 +417,42 @@ class EnvironmentPage(QWidget):
         self.install_card.setVisible(True)
         if not plan.supported or plan.argv is None:
             self.install_log.setVisible(True)
+            self.install_button.setEnabled(True)
             self.install_log.setPlainText(
-                "OpenFOAM Foundation v14 was not found and could not be installed "
-                f"automatically:\n\n{plan.reason}\n\n"
-                "The exact official commands are shown above. After running them, "
-                "click 'Detect OpenFOAM 14'."
+                "OpenFOAM Foundation v14 is missing and automatic provisioning could not start.\n\n"
+                f"{plan.reason}\n\n"
+                "No installation commands are required from you inside this application. "
+                "Ask the system administrator to enable a supported authorization prompt (polkit) "
+                "or sudo access for this desktop session, then choose Retry automatic installation."
             )
             return
-        self.verdict_banner.set_text(
-            "OpenFOAM Foundation v14 not found — installing automatically. "
-            f"{plan.reason}",
-            "info",
+        issue = (
+            "OpenFOAM Foundation v14 is present, but required solver tools are missing "
+            f"({', '.join(report.missing_tools)}); repairing the official package automatically. "
+            if report.v14_ok
+            else "OpenFOAM Foundation v14 not found — installing automatically. "
         )
+        self.verdict_banner.set_text(issue + plan.reason, "info")
+        stdin_text = None
+        if plan.elevation == "sudo-prompt":
+            password, accepted = QInputDialog.getText(
+                self,
+                "Administrator authorization",
+                "Enter your Linux administrator password to install the official OpenFOAM v14 package.\n"
+                "It is used once for sudo and is not saved or written to the log:",
+                QLineEdit.EchoMode.Password,
+            )
+            if not accepted:
+                self.install_button.setEnabled(True)
+                self.install_log.setVisible(True)
+                self.install_log.setPlainText(
+                    "Automatic installation was cancelled before any system changes were made. "
+                    "Choose Retry automatic installation to try again."
+                )
+                return
+            stdin_text = password + "\n"
+            password = ""
+
         self.install_button.setEnabled(False)
         self.install_button.setText("Installing OpenFOAM 14…")
         self.install_log.setVisible(True)
@@ -436,10 +460,17 @@ class EnvironmentPage(QWidget):
             f"Automatic setup ({plan.elevation}): {plan.reason}\n"
             "Running the official openfoam.org install steps — this can take "
             "several minutes and may prompt for an administrator password.\n"
-            "No other component on your system is modified.\n\n"
+            "Only the official openfoam14 package and its declared apt dependencies are installed.\n\n"
         )
+        log_path = config_dir() / "provision.log"
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            log_path = None
         self._auto_provision_job_id = self.ctx.start_job(
             "Install OpenFOAM 14 (automatic)", plan.argv, timeout_s=2400,
+            log_file=str(log_path) if log_path is not None else None,
+            stdin_text=stdin_text,
         )
         self.ctx.signals.job_line.connect(self._on_install_line)
         self.ctx.signals.job_finished.connect(self._on_auto_provision_finished)
@@ -448,7 +479,7 @@ class EnvironmentPage(QWidget):
         if job_id != self._auto_provision_job_id:
             return
         self.install_button.setEnabled(True)
-        self.install_button.setText("Install with sudo (non-interactive)")
+        self.install_button.setText("Retry automatic installation")
         code = getattr(result, "returncode", "?")
         note = (
             f"\n==> Automatic install finished with exit code {code}. "
@@ -456,8 +487,8 @@ class EnvironmentPage(QWidget):
         )
         if code != 0:
             note += (
-                "\nIf the administrator password was declined or the machine is offline, "
-                "run the commands shown above in a terminal, then click 'Detect OpenFOAM 14'."
+                "\nAutomatic installation did not complete. Check the messages above and network access, "
+                "then retry. The runtime is verified only after a fresh version/tool probe passes."
             )
         self.install_log.appendPlainText(note)
         self.ctx.signals.job_line.disconnect(self._on_install_line)
@@ -465,82 +496,14 @@ class EnvironmentPage(QWidget):
         self._run_detection()
 
     # -------------------------------------------------------------- install
-    def _steps_text(self) -> str:
-        return self.steps_view.toPlainText()
-
-    def _copy_steps(self) -> None:
-        commands = []
-        for step in official_install_steps():
-            prefix = "sudo " if step.privileged and not step.command.startswith("sudo") else ""
-            commands.append(prefix + step.command)
-        QApplication.clipboard().setText("\n".join(commands))
-
-    def _run_install(self) -> None:
-        target = self._target()
-        if not sudo_noninteractive_works(target, timeout_s=8.0):
-            self.install_log.setVisible(True)
-            self.install_log.setPlainText(
-                "Passwordless sudo is not available in this target.\n\n"
-                "Open a terminal "
-                + (f"inside WSL ({self.target_combo.currentData()})"
-                   if target.kind == "wsl" else "on this machine")
-                + " and run:\n\n"
-                + self._copy_text()
-                + "\n\nThen click 'Detect OpenFOAM 14' again."
-            )
-            return
-        self.install_button.setEnabled(False)
-        self.install_button.setText("Installing…")
-        self.install_log.setVisible(True)
+    def _retry_auto_provision(self) -> None:
+        """Repeat detection and the automatic installation path after a failure/cancel."""
+        self._auto_provision_attempted = False
         self.install_log.clear()
-        steps = official_install_steps()
-        script_lines = ["set -e"]
-        for step in steps:
-            if step.note.startswith("Only needed"):
-                continue  # 26.04-only step: skip silently unless user asked
-            prefix = "sudo " if step.privileged and not step.command.startswith("sudo") else ""
-            script_lines.append(f"echo '==> {step.title}'")
-            script_lines.append(prefix + step.command)
-        full_script = "; ".join(script_lines)
-        argv = self._wsl_wrap(target, full_script)
-        self.install_job = self.ctx.start_job(
-            "Install OpenFOAM 14", argv, timeout_s=1800,
-        )
-        self.ctx.signals.job_line.connect(self._on_install_line)
-        self.ctx.signals.job_finished.connect(self._on_install_finished)
-
-    @staticmethod
-    def _copy_text() -> str:
-        lines = []
-        for step in official_install_steps():
-            prefix = "sudo " if step.privileged and not step.command.startswith("sudo") else ""
-            lines.append(prefix + step.command)
-        return "\n".join(lines)
-
-    @staticmethod
-    def _wsl_wrap(target: TargetEnvironment, script: str) -> list[str]:
-        if target.kind == "wsl":
-            argv = ["wsl.exe"]
-            if target.distro:
-                argv += ["-d", target.distro]
-            argv += ["--", "bash", "-lc", script]
-            return argv
-        return ["bash", "-lc", script]
+        self.install_log.setVisible(False)
+        self._run_detection()
 
     def _on_install_line(self, job_id: str, line: str, stream: str) -> None:
         known = {getattr(self, "install_job", None), self._auto_provision_job_id}
         if job_id in known:
             self.install_log.appendPlainText(line)
-
-    def _on_install_finished(self, job_id: str, result) -> None:
-        if job_id != getattr(self, "install_job", None):
-            return
-        self.install_button.setEnabled(True)
-        self.install_button.setText("Install with sudo (non-interactive)")
-        self.install_log.appendPlainText(
-            f"\n==> Install step finished with exit code {getattr(result, 'returncode', '?')}. "
-            "Re-running detection…"
-        )
-        self.ctx.signals.job_line.disconnect(self._on_install_line)
-        self.ctx.signals.job_finished.disconnect(self._on_install_finished)
-        self._run_detection()

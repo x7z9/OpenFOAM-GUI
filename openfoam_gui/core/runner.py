@@ -26,7 +26,7 @@ import subprocess
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 MAX_RETAINED_CHARS = 4 * 1024 * 1024  # keep at most 4 MB of output per stream
 
@@ -51,6 +51,9 @@ class JobOptions:
     timeout_s: float | None = None
     cwd: str | None = None
     env: dict[str, str] | None = None
+    # One-shot stdin input (e.g. a sudo password). Never include in repr/logs;
+    # ProcessJob clears it immediately after writing to the child pipe.
+    stdin_text: str | None = field(default=None, repr=False)
 
 
 class ProcessJob:
@@ -100,12 +103,15 @@ class ProcessJob:
             env = None
             if self.options.env is not None:
                 env = {**os.environ, **self.options.env}
+            stdin_text = self.options.stdin_text
+            # Do not retain privileged input on the options object after this point.
+            self.options.stdin_text = None
             try:
                 self._proc = subprocess.Popen(
                     self.argv,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
-                    stdin=subprocess.DEVNULL,
+                    stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
                     text=True,
                     encoding="utf-8",
                     errors="replace",
@@ -125,6 +131,20 @@ class ProcessJob:
                 self._emit_line(f"error: failed to launch {self.argv[0]}: {exc}", "stderr")
                 self._fail_fast(125)
                 return
+
+            if stdin_text is not None:
+                try:
+                    stdin_pipe = self._proc.stdin
+                    if stdin_pipe is not None:
+                        stdin_pipe.write(stdin_text)
+                        stdin_pipe.flush()
+                except (BrokenPipeError, OSError):
+                    pass  # child may have exited before consuming its one-shot input
+                finally:
+                    if self._proc.stdin is not None:
+                        with contextlib.suppress(OSError):
+                            self._proc.stdin.close()
+                    stdin_text = None
 
             for stream_name, pipe in (("stdout", self._proc.stdout), ("stderr", self._proc.stderr)):
                 thread = threading.Thread(
