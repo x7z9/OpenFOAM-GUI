@@ -24,6 +24,22 @@ through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and config
 (usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
 run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
+### WSL2 does not start? That is now a diagnosis, not a dead end
+
+On Windows 11 the most common reason WSL2 "does not work" is **CPU virtualization being
+switched off in the BIOS/UEFI** — WSL2 runs a real Linux VM and cannot start without it.
+Other frequent causes are the *Windows Subsystem for Linux* / *Virtual Machine Platform*
+features being disabled, a stale WSL kernel, or an old WSL1 distribution.
+
+The app's **Windows setup & WSL2** page measures all of it (OS build, optional features,
+`HypervisorPresent`, firmware virtualization, kernel boot) and gives the exact fix for *your*
+machine — including the BIOS menu names per vendor when the fix cannot be automated. All
+commands are Microsoft's documented remedies; administrator steps raise the normal UAC prompt.
+
+Two things it deliberately cannot do: **enable CPU virtualization for you** (that is a
+firmware setting) and **bypass a corporate policy**. In those cases it says so plainly and
+shows exactly what an administrator needs to change, instead of pretending a button worked.
+
 - `OpenFOAM-GUI-1.7.3-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
 - `OpenFOAM-GUI-1.7.3-windows-x64.exe` — single-file portable, no install
   (v1.5.1+; the portable `.exe` shipped in v1.3.0–v1.5.0 was broken and is

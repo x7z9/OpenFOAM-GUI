@@ -101,10 +101,12 @@ def window():
 
 
 def test_every_page_is_hosted_in_a_scroll_area(window):
-    from openfoam_gui.ui.main_window import PAGE_ORDER
-
-    assert len(window.page_hosts) == len(PAGE_ORDER)
-    for key in PAGE_ORDER:
+    # page_order is the authoritative list: it includes host-specific pages
+    # (Windows setup) that do not exist on Linux, so comparing against the
+    # static PAGE_ORDER made this test fail on the Windows runner only.
+    assert len(window.page_hosts) == len(window.page_order)
+    assert set(window.page_hosts) == set(window.pages)
+    for key in window.page_order:
         host = window.page_hosts[key]
         assert isinstance(host, PageScrollArea)
         assert host.page is window.pages[key]
@@ -146,14 +148,12 @@ def _visible_widgets(page: QWidget) -> list[QWidget]:
 
 @pytest.mark.parametrize(("sw", "sh"), [(1366, 768), (1280, 720), (1024, 600)])
 def test_no_page_overflows_or_overlaps(window, sw, sh):
-    from openfoam_gui.ui.main_window import PAGE_ORDER
-
     window.resize(sw, sh)
     for _ in range(4):
         _app.processEvents()
 
     problems: list[str] = []
-    for key in PAGE_ORDER:
+    for key in window.page_order:
         window.navigate_to(key)
         for _ in range(3):
             _app.processEvents()
@@ -226,3 +226,62 @@ def test_wrap_row_wraps_instead_of_clipping():
     # No child may exceed the row's own width (that would be clipping).
     for btn in row.findChildren(QPushButton):
         assert btn.geometry().right() <= row.width() + 2
+
+
+def test_nav_buttons_are_tall_enough_for_their_text():
+    """Regression: QSS padding is not part of sizeHint(), so nav rows were
+    allocated Qt's 24px default and the padding clipped every label in half."""
+    from openfoam_gui.ui.widgets.step_nav import StepNav
+
+    nav = StepNav()
+    nav.resize(238, 900)
+    nav.show()
+    for _ in range(3):
+        _app.processEvents()
+    try:
+        for key, button in nav._buttons.items():
+            metrics = button.fontMetrics()
+            # 2 x 11px QSS padding (plus border) must fit inside the height.
+            assert button.height() >= metrics.height() + 20, (
+                f"nav item {key!r} is {button.height()}px tall for a "
+                f"{metrics.height()}px font — text would be clipped"
+            )
+    finally:
+        nav.close()
+        nav.deleteLater()
+
+
+def test_layout_holds_on_a_windows_host_with_its_extra_page(monkeypatch):
+    """The Windows runner has one more page than Linux (Windows setup).
+
+    Regression: a test compared the host map against the static PAGE_ORDER and
+    failed only on Windows CI. This runs the real Windows code path on any host
+    by faking the platform classifier.
+    """
+    from openfoam_gui.core import platform_info
+
+    monkeypatch.setattr(
+        platform_info, "host_platform",
+        lambda: platform_info.HostPlatform("windows", "11", "Windows (WSL2)"),
+    )
+    from openfoam_gui.ui.main_window import MainWindow
+
+    win = MainWindow()
+    try:
+        assert "windows" in win.pages
+        assert "windows" in win.page_hosts
+        assert "windows" in win.page_order
+        assert len(win.page_hosts) == len(win.page_order)
+        assert win.stack.count() == len(win.page_order)
+        # The nav entry must exist for the page to be reachable.
+        assert "windows" in win.nav._buttons
+        # On a wide rail the host section keeps its caption; in the compact
+        # icon rail every section caption is hidden. Tested through StepNav
+        # directly, because the available screen size in CI is not knowable.
+        win.nav.set_compact(False)
+        assert win.nav._host_caption.isHidden() is False
+        win.nav.set_compact(True)
+        assert win.nav._host_caption.isHidden() is True
+    finally:
+        win.close()
+        win.deleteLater()

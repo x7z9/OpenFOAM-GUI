@@ -169,9 +169,15 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtWidgets import QApplication
 
     app = QApplication(sys.argv if argv is None else [sys.argv[0], *argv])
-    app.setApplicationName("openfoam-gui")
-    app.setApplicationDisplayName("OpenFOAM GUI")
+    from openfoam_gui.core.branding import APP_ID, app_icon, brand_name
+
+    app.setApplicationName(APP_ID)
+    app.setApplicationDisplayName(brand_name())
     app.setOrganizationName("OpenFOAM GUI contributors")
+    # Identity that the desktop uses to group windows with the launcher entry
+    # (StartupWMClass / Wayland app_id), so the taskbar shows *our* icon.
+    app.setDesktopFileName(APP_ID)
+    app.setWindowIcon(app_icon())
     app.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps)
 
     from openfoam_gui.ui.main_window import MainWindow
