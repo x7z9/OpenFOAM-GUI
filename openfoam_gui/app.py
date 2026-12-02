@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from openfoam_gui import __version__
@@ -68,9 +69,20 @@ def run_self_check() -> int:
         return 0 if report_v.ok else 1
 
 
+def _disable_auto_provision_for_smoke() -> None:
+    """Keep the explicit offscreen UI smoke free of first-run background work."""
+    os.environ["OPENFOAM_GUI_DISABLE_AUTO_PROVISION"] = "1"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.smoke_ui:
+        # The explicit smoke mode must be side-effect free: do not let the
+        # normal first-run detector/provisioner start a worker QThread while
+        # the offscreen window is being torn down at the end of the smoke.
+        _disable_auto_provision_for_smoke()
 
     if args.self_check:
         return run_self_check()

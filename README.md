@@ -278,7 +278,7 @@ inside it:
 ```
 OpenFOAM-GUI/                  ← the one and only top-level folder
 ├── README.md · LICENSE · SECURITY.md · pyproject.toml · requirements*.txt
-├── .github/workflows/         ← CI (lint, unit matrix, windows-unit, integration-v14) + release pipeline
+├── .github/workflows/         ← CI (lint, unit matrix, windows-unit, integration-v14) + artifact-gated release pipeline (Linux/Windows smoke, MCP, AV scans)
 ├── openfoam_gui/              ← the complete desktop application (Python, PySide6)
 │   ├── app.py · __main__.py   ← entry: console script, --self-check, --page
 │   ├── casegen/               ← case generation, validation, log/mesh/force parsing

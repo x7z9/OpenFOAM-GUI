@@ -1,14 +1,13 @@
 ## OpenFOAM GUI v1.7.1 — CI verification of the frozen `--mcp` path
 
-**No application changes.** This patch release exists so the new release gates execute against real artifacts:
+**CI-only release-preparation update; no end-user feature changes.** The release workflow verifies real frozen and installed artifacts before publication:
 
-- Linux bundle: `openfoam-gui --mcp` must answer `initialize` (returns `serverInfo`) and `ping`.
-- Installed `.deb`: `--mcp` must advertise `tools/list`.
-- Installed Windows MSI: `--mcp` must advertise `tools/list`.
+- Linux frozen bundle: `--self-check`, all-page `--smoke-ui`, then MCP stdio `initialize`/`ping`.
+- Installed Linux `.deb`: MCP `initialize` and `tools/list`.
+- Windows frozen bundle and installed MSI: `--self-check`/`--smoke-ui`, plus installed MCP `initialize` and `tools/list`.
+- Linux artifacts are scanned with ClamAV; Windows artifacts are scanned with Microsoft Defender before packaging.
 
-If you installed v1.7.0 and used `openfoam-gui --mcp` there, v1.7.1 ships the verified build of the same code.
-Verify with `SHA256SUMS.txt` / `Get-FileHash`; `openfoam-gui --version` prints `1.7.1`. Artifacts remain
-**not code-signed** (see the warnings in this document).
+The offscreen `--smoke-ui` check disables first-run detection/provisioning so it cannot start background work during process teardown; normal application launches retain the normal first-run behavior. Artifacts remain **not code-signed** (see the warnings in this document).
 
 ---
 
