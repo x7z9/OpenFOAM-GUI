@@ -204,6 +204,12 @@ jobs:
           Write-Host '=== running installed --smoke-ui'
           & $exe --smoke-ui
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::installed --smoke-ui failed ($LASTEXITCODE)"; exit $LASTEXITCODE }
+          Write-Host '=== running installed --mcp (stdio smoke)'
+          $payload = "{0}`n{1}`n" -f '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}', '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+          $mcpOut = $payload | & $exe --mcp --mcp-read-only --mcp-workspace $env:TEMP 2>&1 | Out-String
+          Write-Host $mcpOut
+          if ($mcpOut -notmatch '"serverInfo"') { Write-Host '::error::installed --mcp initialize did not return serverInfo'; exit 1 }
+          if ($mcpOut -notmatch 'workspace_info') { Write-Host '::error::installed --mcp tools/list did not advertise tools'; exit 1 }
           Write-Host '=== uninstalling'
           $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /l*v msi-uninstall.log" -PassThru -NoNewWindow
           $deadline = (Get-Date).AddMinutes(15)
@@ -253,6 +259,17 @@ jobs:
           export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
           ./dist/openfoam-gui/openfoam-gui --self-check
           ./dist/openfoam-gui/openfoam-gui --smoke-ui
+      - name: Frozen binary MCP smoke test (stdio)
+        shell: bash
+        run: |
+          set -e
+          OUT=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"ping"}' \
+            | timeout 60 ./dist/openfoam-gui/openfoam-gui --mcp --mcp-read-only --mcp-workspace "$RUNNER_TEMP")
+          echo "$OUT"
+          grep -q '"serverInfo"' <<< "$OUT" || { echo "::error::frozen --mcp initialize did not return serverInfo"; exit 1; }
+          grep -qE '"result": ?\{\}' <<< "$OUT" || { echo "::error::frozen --mcp ping did not return an empty result"; exit 1; }
       - name: Assemble portable tarball
         shell: bash
         run: |
@@ -272,6 +289,13 @@ jobs:
           sudo dpkg -i dist/openfoam-gui_*_amd64.deb
           openfoam-gui --self-check
           openfoam-gui --smoke-ui
+          OUT=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | timeout 60 openfoam-gui --mcp --mcp-read-only --mcp-workspace "$RUNNER_TEMP")
+          echo "$OUT"
+          grep -q '"serverInfo"' <<< "$OUT" || { echo "::error::installed --mcp initialize failed"; exit 1; }
+          grep -q 'workspace_info' <<< "$OUT" || { echo "::error::installed --mcp tools/list did not advertise tools"; exit 1; }
       - name: Antivirus scan (ClamAV) of built artifacts
         shell: bash
         run: |
