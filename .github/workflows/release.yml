@@ -31,12 +31,37 @@ jobs:
         shell: bash
         run: pyinstaller packaging/openfoam-gui.spec --noconfirm
       - name: Frozen binary smoke test (offscreen)
-        shell: bash
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MPLBACKEND: Agg
         run: |
-          set -e
-          export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
-          ./dist/openfoam-gui/openfoam-gui.exe --self-check
-          ./dist/openfoam-gui/openfoam-gui.exe --smoke-ui
+          $ErrorActionPreference = 'Stop'
+          $exe = 'dist\openfoam-gui\openfoam-gui.exe'
+          if (-not (Test-Path $exe)) {
+            Write-Host '::error::frozen bundle exe is MISSING after the PyInstaller build (expected dist\openfoam-gui\openfoam-gui.exe).'
+            Write-Host '=== dist\openfoam-gui contents:'
+            if (Test-Path 'dist\openfoam-gui') { Get-ChildItem 'dist\openfoam-gui' | Format-Table Name, Length, LastWriteTime }
+            else { Write-Host '(dist\openfoam-gui does not exist)' }
+            try {
+              Write-Host '=== Defender threat detections (Get-MpThreatDetection):'
+              Get-MpThreatDetection | Format-List ActionSuccess, CurrentThreatExecutionStatus, DomainUser, InitialDetectionTime, LastThreatStatusChangeTime, ProcessID, Resources, ThreatID, ThreatName
+            } catch { Write-Host "Get-MpThreatDetection unavailable: $($_.Exception.Message)" }
+            try {
+              Write-Host '=== Defender preferences (relevant):'
+              Get-MpPreference | Select-Object DisableRealtimeMonitoring, ScanAvgCPULoadFactor | Format-List
+            } catch { Write-Host "Get-MpPreference unavailable: $($_.Exception.Message)" }
+            exit 1
+          }
+          Write-Host "=== running $exe --self-check"
+          & $exe --self-check
+          $rc1 = $LASTEXITCODE
+          Write-Host "--self-check exit code: $rc1"
+          Write-Host "=== running $exe --smoke-ui"
+          & $exe --smoke-ui
+          $rc2 = $LASTEXITCODE
+          Write-Host "--smoke-ui exit code: $rc2"
+          if ($rc1 -ne 0 -or $rc2 -ne 0) { Write-Host "::error::frozen bundle smoke test failed (self-check=$rc1, smoke-ui=$rc2)"; exit 1 }
       - name: Sign bundle exe (Authenticode, if cert configured)
         shell: pwsh
         env:
