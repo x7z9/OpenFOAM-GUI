@@ -16,6 +16,12 @@ from PySide6.QtWidgets import (
 )
 
 from openfoam_gui import __version__
+from openfoam_gui.ui.badge import (
+    BADGE_CHECKING_TEXT,
+    BADGE_STYLES,
+    BADGE_TEXT,
+    badge_state,
+)
 from openfoam_gui.ui.context import AppContext
 from openfoam_gui.ui.icons import icon
 from openfoam_gui.ui.pages.ai import AILabPage
@@ -197,12 +203,14 @@ class MainWindow(QMainWindow):
         )
         layout.addWidget(self.case_chip)
 
-        self.env_badge = QLabel("● v14 not verified")
-        self.env_badge.setObjectName("chipBad")
-        self.env_badge.setStyleSheet(
-            "background:#fef2f2; border:1px solid #fecaca; border-radius:12px;"
-            "padding: 4px 12px;"
+        self.env_badge = QLabel(BADGE_CHECKING_TEXT)
+        self.env_badge.setObjectName("chipInfo")
+        self.env_badge.setToolTip(
+            "Runtime status. 'checking' means the app has not finished probing yet — "
+            "it is not a verdict. The app installs Foundation v14 automatically on first "
+            "launch; 'ready' appears only after a real version and tool probe passes."
         )
+        self.env_badge.setStyleSheet(BADGE_STYLES["checking"])
         layout.addWidget(self.env_badge)
         return bar
 
@@ -286,18 +294,17 @@ class MainWindow(QMainWindow):
         self.nav.set_state("post", "done" if post_done else "pending")
 
     def _refresh_env_badge(self, report=None) -> None:
-        if self.ctx.environment_ready():
-            self.env_badge.setText("● Foundation v14 ready")
-            self.env_badge.setStyleSheet(
-                "background:#ecfdf5; border:1px solid #a7f3d0; border-radius:12px;"
-                "padding: 4px 12px; color:#047857; font-weight:650; font-size:12px;"
-            )
-        else:
-            self.env_badge.setText("● v14 not verified")
-            self.env_badge.setStyleSheet(
-                "background:#fef2f2; border:1px solid #fecaca; border-radius:12px;"
-                "padding: 4px 12px; color:#b91c1c; font-weight:650; font-size:12px;"
-            )
+        """Three honest states: checking, ready, not detected (with the reason in the page).
+
+        "not detected" is deliberately not phrased as "not verified": it means no
+        Foundation v14 runtime was found by the probe, which is the state the app
+        repairs automatically. It never implies a working install is broken.
+        """
+        state = badge_state(self.ctx.environment_ready(), self.ctx.detection)
+        self.env_badge.setText(BADGE_TEXT[state])
+        self.env_badge.setObjectName("chipOk" if state == "ready" else
+                                     "chipInfo" if state == "checking" else "chipBad")
+        self.env_badge.setStyleSheet(BADGE_STYLES[state])
 
     def _refresh_case_chip(self, path) -> None:
         if path is None:

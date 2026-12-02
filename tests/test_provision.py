@@ -40,17 +40,77 @@ def test_provision_script_requires_bash_set_e():
     assert provision.provision_script().startswith("set -e")
 
 
+def test_provision_script_is_idempotent_and_exits_when_already_verified():
+    """Re-running on a working host must not touch apt/packages at all."""
+    script = provision.provision_script()
+    already = script.index("already-verified")
+    assert already < script.index("apt_retry update"), (
+        "the 'already verified' early exit must precede any package operation"
+    )
+    assert script.index("exit 0", already) < script.index("apt_retry update")
+
+
+def test_provision_script_verifies_the_real_runtime_at_the_end():
+    """Exit status 0 must mean a real v14+tool probe passed, not 'apt said ok'."""
+    script = provision.provision_script()
+    tail = script[script.rindex("echo '==> Verifying the installed runtime'"):]
+    assert 'WM_PROJECT_VERSION' in tail
+    assert "blockMesh" in tail and "foamRun" in tail
+    assert "VERIFY_FAILED" in tail
+    assert tail.rstrip().endswith("verified'")
+
+
+def test_provision_script_is_serialised_and_bounded():
+    script = provision.provision_script()
+    assert "flock -w 900" in script            # second launch waits, never races
+    assert "while [ \"$attempt\" -le 3 ]" in script
+    assert "sleep 15" in script
+    assert "Acquire::Retries=3" in script
+
+
+def test_provision_script_installs_only_missing_prerequisites():
+    script = provision.provision_script()
+    # A downloader is the only unconditional prerequisite; ca-certificates is
+    # only pulled in for the curl/https path. Neither is installed blindly.
+    assert "missing=\"wget\"" in script
+    assert "{_BOOTSTRAP_CERT_PACKAGE}".format(_BOOTSTRAP_CERT_PACKAGE="ca-certificates") in script
+    assert script.index("if ! command -v wget") < script.index("apt_retry install -y $missing")
+    # software-properties-common is not required: the repo file is written directly.
+    assert "software-properties-common" not in script
+
+
+def test_provision_script_explains_network_failures_in_user_terms():
+    script = provision.provision_script()
+    assert "could not be refreshed" in script
+    assert "dl.openfoam.org" in script
+    assert "openfoam-gui --provision" in script
+
+
 # ------------------------------------------------------------------ linux plan
-def test_linux_plan_prefers_pkexec(monkeypatch):
+def test_linux_plan_prefers_passwordless_sudo_over_pkexec(monkeypatch):
+    """pkexec needs a polkit agent; sudo -n needs nothing. Working sudo wins."""
     monkeypatch.setattr(shutil, "which", lambda name: {
         "pkexec": "/usr/bin/pkexec", "bash": "/bin/bash", "sudo": "/usr/bin/sudo",
     }.get(name))
     monkeypatch.setattr(provision, "_sudo_noninteractive", lambda: True)
     plan = provision.provision_plan(TargetEnvironment("linux"))
     assert plan.supported
+    assert plan.elevation == "sudo-n"
+    assert plan.argv is not None and plan.argv[:3] == ["sudo", "-n", "/bin/bash"]
+    assert "openfoam14" in plan.argv[-1]
+
+
+def test_linux_plan_uses_pkexec_when_sudo_needs_a_password(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name: {
+        "pkexec": "/usr/bin/pkexec", "bash": "/bin/bash", "sudo": "/usr/bin/sudo",
+    }.get(name))
+    monkeypatch.setattr(provision, "_sudo_noninteractive", lambda: False)
+    plan = provision.provision_plan(TargetEnvironment("linux"))
+    assert plan.supported
     assert plan.elevation == "pkexec"
     assert plan.argv is not None and plan.argv[0] == "/usr/bin/pkexec"
     assert "openfoam14" in plan.argv[-1]
+    assert "--provision" in plan.reason  # headless fallback is documented in the UI
 
 
 def test_linux_plan_falls_back_to_passwordless_sudo(monkeypatch):

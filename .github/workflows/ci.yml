@@ -204,3 +204,107 @@ jobs:
             echo "::error::INTEGRATIONLOG_B64=$(tail -c 6000 "$RUNNER_TEMP/integration.log" | base64 -w0)"
             exit "$rc"
           fi
+
+  e2e-first-launch:
+    # Proves the *user-facing* automatic setup on a clean Ubuntu 24.04 server:
+    # no OpenFOAM is preinstalled, nothing is downloaded or installed by hand.
+    # The app's own first-launch path (Environment page -> provision_provision_plan
+    # -> provision_script) installs the official Foundation package, verifies
+    # the runtime, flips the badge to "Foundation v14 ready", and then a real
+    # cavity solve runs through the workflow. This is deliberately separate from
+    # integration-v14 (which pre-installs v14 itself and therefore cannot prove
+    # that automatic provisioning works).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Qt runtime system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get -o APT::Keep-Downloaded-Packages=true install -y libgl1 libegl1 libxkbcommon0 libdbus-1-3 \
+            libfontconfig1 libglib2.0-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1
+      - name: Confirm the runner really has no OpenFOAM (precondition)
+        run: |
+          set -e
+          if [ -e /opt/openfoam14 ]; then
+            echo "::error::/opt/openfoam14 already exists — this job must start clean"
+            exit 1
+          fi
+          if command -v foamRun >/dev/null 2>&1; then
+            echo "::error::foamRun already on PATH — this job must start clean"
+            exit 1
+          fi
+          echo "clean host confirmed: no /opt/openfoam14, no foamRun"
+      - name: Install the app
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: First launch of the real GUI (automatic install, no manual steps)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MPLBACKEND: Agg
+          OPENFOAM_GUI_E2E_TIMEOUT: "3300"
+        shell: bash
+        run: |
+          set +e
+          python scripts/first_launch_provision_check.py > "$RUNNER_TEMP/first-launch.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/first-launch.log"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::FIRSTLAUNCHLOG_B64=$(tail -c 8000 "$RUNNER_TEMP/first-launch.log" | base64 -w0)"
+            exit "$rc"
+          fi
+          # Durable evidence in the check annotation (log downloads can be
+          # unavailable to collectors; annotations are always readable):
+          # the badge text plus the verified version line printed by the script.
+          EVIDENCE=$(grep -aE '^E2E (badge|version|tools):' "$RUNNER_TEMP/first-launch.log" | tr '\n' ' ')
+          echo "::notice title=Automatic OpenFOAM v14 setup proved::$EVIDENCE"
+          grep -aq 'E2E badge: .*Foundation v14 ready' "$RUNNER_TEMP/first-launch.log" \
+            || { echo "::error::badge never reached Foundation v14 ready"; exit 1; }
+      - name: Provisioning log (proves the official script ran, not a shortcut)
+        run: |
+          LOG="$HOME/.config/openfoam-gui/provision.log"
+          test -f "$LOG" || { echo "::error::no provision.log was written"; exit 1; }
+          echo "== provision.log (tail) =="
+          tail -60 "$LOG"
+          grep -q "openfoam.org" "$LOG" || { echo "::error::provision.log does not show the official repository"; exit 1; }
+      - name: Second launch must be a no-op (idempotent, no apt churn)
+        shell: bash
+        run: |
+          set +e
+          out=$(timeout 180 openfoam-gui --provision 2>&1)
+          rc=$?
+          echo "$out"
+          test "$rc" -eq 0 || { echo "::error::idempotent re-run failed (rc=$rc)"; exit 1; }
+          echo "$out" | grep -q "already installed and verified" \
+            || { echo "::error::re-run did not report the runtime as already verified"; exit 1; }
+      - name: Real solver run with the auto-installed runtime
+        env:
+          QT_QPA_PLATFORM: offscreen
+        shell: bash
+        run: |
+          set +e
+          pytest tests/test_integration_openfoam.py -v --tb=long > "$RUNNER_TEMP/solver.log" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/solver.log"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::SOLVERLOG_B64=$(tail -c 6000 "$RUNNER_TEMP/solver.log" | base64 -w0)"
+            exit "$rc"
+          fi
+          # A skip would mean the integration module decided v14 was absent.
+          # This job just installed it, so skipping is a failure, not a pass.
+          if grep -aq 'skipped' "$RUNNER_TEMP/solver.log"; then
+            echo "::error::solver test was SKIPPED — the auto-installed runtime was not detected"
+            exit 1
+          fi
+          grep -aq '2 passed' "$RUNNER_TEMP/solver.log" \
+            || { echo "::error::expected exactly the 2 real v14 integration tests to pass"; exit 1; }
+          echo "::notice title=Real solver run on auto-installed v14::blockMesh -> checkMesh -> foamRun passed end-to-end"
+      - name: Headless self-check after automatic install
+        run: |
+          openfoam-gui --self-check | tee "$RUNNER_TEMP/selfcheck.log"
+          grep -q "foundation v14  : OK" "$RUNNER_TEMP/selfcheck.log" \
+            || { echo "::error::self-check does not report Foundation v14 OK"; exit 1; }

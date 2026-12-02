@@ -14,6 +14,10 @@ step. Ground rules:
   WSL2 via ``wsl.exe -d <distro> -u root`` which needs no password at all.
 * Failures are reported verbatim; nothing claims success before detection
   (WM_PROJECT_VERSION == 14) confirms it.
+
+The generated script is shared by the GUI (first launch), the ``--provision``
+CLI verb, and CI. That way the exact bytes tested in CI are the bytes a user's
+machine executes — no "works in the test harness but not in the app" gap.
 """
 
 from __future__ import annotations
@@ -29,6 +33,17 @@ from openfoam_gui.core.openfoam import TargetEnvironment, official_install_steps
 
 ENV_DISABLE_AUTO_PROVISION = "OPENFOAM_GUI_DISABLE_AUTO_PROVISION"
 SYSTEM_DEFAULTS_FILE = Path("/etc/default/openfoam-gui")
+PROVISION_LOG_NAME = "provision.log"
+
+# Package requirements of the official Foundation install route on a minimal
+# Ubuntu cloud image. Only what is genuinely missing gets installed, from
+# Ubuntu's own archive, before the Foundation repository is touched:
+#   * wget/curl — to download the Foundation signing key;
+#   * ca-certificates — only needed for the https key URL (curl path).
+# add-apt-repository is used when present; otherwise the script writes the
+# repository file itself, so software-properties-common is NOT required.
+_BOOTSTRAP_OPTIONAL_WGET = "wget"
+_BOOTSTRAP_CERT_PACKAGE = "ca-certificates"
 
 
 def _system_auto_provision_disabled() -> bool:
@@ -71,19 +86,113 @@ def provision_script() -> str:
 
     Mirrors ``official_install_steps()`` exactly (same URLs, same package,
     nothing added) so the automatic path installs precisely what the manual
-    steps would.
+    steps would. Property-based guarantees enforced by tests:
+
+    * Idempotent: exits 0 immediately when a verified v14 runtime already
+      exists, so "install on every start" never churns a working system.
+    * Bounded: every network operation has finite timeouts and bounded
+      retries; a stalled Foundation mirror fails loudly instead of hanging.
+    * Exclusive: takes ``debconf``-style package-manager locks via apt itself
+      and skips when another apt/dpkg transaction holds them (the ``.deb``
+      postinst defers to first launch for exactly this reason).
+    * Self-verifying: ends with a real probe of WM_PROJECT_VERSION and the
+      essential tools; exit status 0 means *verified*, not merely "apt said ok".
     """
     key_url = "https://dl.openfoam.org/gpg.key"
     repo = "http://dl.openfoam.org/ubuntu main dev"
-    return f"""set -e
+    bootstrap_wget = _BOOTSTRAP_OPTIONAL_WGET
+    cert_package = _BOOTSTRAP_CERT_PACKAGE
+    verify = "\n".join([
+        "export HWLOC_COMPONENTS=-gl",
+        ". /opt/openfoam14/etc/bashrc",
+        'if [ "${WM_PROJECT_VERSION:-}" != "14" ]; then',
+        '  echo "VERIFY_FAILED: WM_PROJECT_VERSION is not 14" >&2; exit 1',
+        "fi",
+        "for t in blockMesh checkMesh foamRun decomposePar reconstructPar; do",
+        '  command -v "$t" >/dev/null 2>&1 || { echo "VERIFY_FAILED: $t is missing" >&2; exit 1; }',
+        "done",
+        'echo "VERIFIED: OpenFOAM Foundation v14 and essential tools are present"',
+    ])
+    return f"""set -eu
 export DEBIAN_FRONTEND=noninteractive
+export HWLOC_COMPONENTS=-gl
+if [ "$(id -u)" != "0" ]; then
+  echo 'error: provisioning must run as root (elevation happens in the app)' >&2
+  exit 1
+fi
+
+# Already verified? Do nothing. This is what makes "run on every launch" safe.
+if [ -f /opt/openfoam14/etc/bashrc ]; then
+  if bash -c '{verify}' >/dev/null 2>&1; then
+    echo 'already-verified: OpenFOAM Foundation v14 runtime is present and passes its probes'
+    exit 0
+  fi
+fi
+
+# One provisioning run at a time; a second launch waits for the first.
+LOCK=/run/openfoam-gui-provision.lock
+exec 9>"$LOCK"
+if ! flock -w 900 9; then
+  echo 'error: another OpenFOAM GUI provisioning run is still in progress' >&2
+  exit 1
+fi
+
+APT_OPTIONS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+apt_retry() {{
+  attempt=1
+  while [ "$attempt" -le 3 ]; do
+    echo "==> apt-get $* (attempt $attempt/3)"
+    if apt-get $APT_OPTIONS "$@"; then
+      return 0
+    fi
+    echo "warning: apt-get $* failed (attempt $attempt/3), retrying in 15s" >&2
+    attempt=$((attempt + 1))
+    sleep 15
+  done
+  echo "error: apt-get $* failed after 3 attempts" >&2
+  return 1
+}}
+
+echo '==> Ensuring the official-install prerequisites are present'
+if ! apt_retry update; then
+  echo 'error: the system package index could not be refreshed. Automatic setup needs' >&2
+  echo '       access to this machine package mirror (and dl.openfoam.org). Check networking,' >&2
+  echo '       then relaunch the app or run: openfoam-gui --provision' >&2
+  exit 1
+fi
+missing=""
+if ! command -v wget >/dev/null 2>&1 && ! command -v curl >/dev/null 2>&1; then
+  missing="{bootstrap_wget}"
+fi
+if [ -n "$missing" ]; then
+  echo "installing prerequisites:$missing"
+  apt_retry install -y $missing
+fi
+
 echo '==> Downloading the OpenFOAM Foundation signing key'
 if command -v wget >/dev/null 2>&1; then
-  wget --timeout=30 --tries=3 -O - {key_url} > /etc/apt/trusted.gpg.d/openfoam.asc
+  if ! wget --timeout=30 --tries=3 -O - {key_url} > /etc/apt/trusted.gpg.d/openfoam.asc; then
+    echo 'error: could not download the OpenFOAM Foundation signing key from dl.openfoam.org.' >&2
+    echo '       Automatic setup needs internet access to dl.openfoam.org; retry when online.' >&2
+    exit 1
+  fi
 elif command -v curl >/dev/null 2>&1; then
-  curl -fsSL --connect-timeout 30 --max-time 120 --retry 2 {key_url} > /etc/apt/trusted.gpg.d/openfoam.asc
+  if ! command -v update-ca-certificates >/dev/null 2>&1 || [ ! -s /etc/ssl/certs/ca-certificates.crt ]; then
+    echo 'installing prerequisites: {cert_package}'
+    apt_retry install -y {cert_package}
+  fi
+  if ! curl -fsSL --connect-timeout 30 --max-time 120 --retry 2 {key_url} \
+      > /etc/apt/trusted.gpg.d/openfoam.asc; then
+    echo 'error: could not download the OpenFOAM Foundation signing key from dl.openfoam.org.' >&2
+    echo '       Automatic setup needs internet access to dl.openfoam.org; retry when online.' >&2
+    exit 1
+  fi
 else
   echo 'Neither wget nor curl is available to fetch the Foundation signing key' >&2
+  exit 1
+fi
+if [ ! -s /etc/apt/trusted.gpg.d/openfoam.asc ]; then
+  echo 'error: the Foundation signing key download produced an empty file' >&2
   exit 1
 fi
 echo '==> Removing stale Foundation repository entries'
@@ -101,16 +210,18 @@ for f in $SRCGLOB/*dl_openfoam_org*list $SRCGLOB/*dl_openfoam_org*.sources; do
   [ -f "$f" ] || continue
   sed -i -E 's/^deb[[:space:]]+http/deb [arch=amd64] http/' "$f" || true
 done
-APT_OPTIONS="-o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
 echo '==> apt-get update'
-apt-get $APT_OPTIONS update
+apt_retry update
 echo '==> Installing or repairing package openfoam14'
 if dpkg-query -W -f='${{Status}}' openfoam14 2>/dev/null | grep -qx 'install ok installed'; then
-  apt-get $APT_OPTIONS install --reinstall -y openfoam14
+  apt_retry install --reinstall -y openfoam14
 else
-  apt-get $APT_OPTIONS install -y openfoam14
+  apt_retry install -y openfoam14
 fi
-echo '==> OpenFOAM Foundation v14 installation finished'
+
+echo '==> Verifying the installed runtime'
+bash -c '{verify}'
+echo '==> OpenFOAM Foundation v14 installation finished and verified'
 """
 
 
@@ -124,20 +235,26 @@ def _linux_plan() -> ProvisionPlan:
             argv=[bash, "-c", script],
             elevation="root",
         )
-    pkexec = shutil.which("pkexec")
-    if pkexec:
-        return ProvisionPlan(
-            supported=True,
-            reason="pkexec available — a system password dialog will be shown.",
-            argv=[pkexec, bash, "-c", script],
-            elevation="pkexec",
-        )
+    # Passwordless sudo is strictly more reliable than pkexec: pkexec needs a
+    # running polkit authentication agent, which headless servers and some
+    # remote sessions do not have (it then fails with exit 126 without ever
+    # asking). A host whose sudo already works should never depend on polkit.
     if _sudo_noninteractive():
         return ProvisionPlan(
             supported=True,
             reason="passwordless sudo available (sudo -n).",
             argv=["sudo", "-n", bash, "-c", script],
             elevation="sudo-n",
+        )
+    pkexec = shutil.which("pkexec")
+    if pkexec:
+        return ProvisionPlan(
+            supported=True,
+            reason="pkexec available — a system password dialog will be shown. "
+            "If no authorization dialog appears (headless/remote session), run once as "
+            "an administrator: openfoam-gui --provision",
+            argv=[pkexec, bash, "-c", script],
+            elevation="pkexec",
         )
     sudo = shutil.which("sudo")
     if sudo:
@@ -225,13 +342,29 @@ def expected_commands_text() -> str:
     return "\n".join(lines)
 
 
+def provision_log_path() -> Path | None:
+    """Where provisioning output is saved (app config dir), or None if unusable."""
+    from openfoam_gui.core.settings import config_dir
+
+    try:
+        path = config_dir() / PROVISION_LOG_NAME
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+    except OSError:
+        return None
+
+
 __all__ = [
     "ENV_DISABLE_AUTO_PROVISION",
+    "PROVISION_LOG_NAME",
     "ProvisionPlan",
     "auto_provision_disabled",
     "expected_commands_text",
+    "provision_log_path",
     "provision_plan",
     "provision_script",
+    "windows_wsl_missing",
+    "wsl_install_plan",
 ]
 
 

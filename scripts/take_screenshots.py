@@ -57,6 +57,41 @@ def _synth_solver_log(path: Path) -> None:
     path.write_text("".join(lines), encoding="utf-8")
 
 
+def prepare_screenshot_window(window, workspace: Path) -> None:
+    """Set up demo content and real detection state, then assert the badge is honest.
+
+    The screenshot workflow already installed and verified Foundation v14, so the
+    capture must show the verified badge (never a placeholder). If the host does
+    not actually have v14, this fails loudly instead of silently shipping a
+    screenshot labelled with a state the host never reached.
+    """
+    from openfoam_gui.casegen.generator import generate_case
+    from openfoam_gui.casegen.spec import CaseConfig
+    from openfoam_gui.core.openfoam import TargetEnvironment, detect
+
+    # The screenshots workflow provisions the official Foundation package first.
+    # Probe the real host so the environment screenshot reflects verified runtime
+    # state, rather than the window's initial (not yet checked) placeholder badge.
+    window.ctx.set_detection(detect(TargetEnvironment("linux"), timeout_s=45.0))
+
+    case = generate_case(CaseConfig(name="demo_cavity"), workspace)
+    (case.root / "logs").mkdir(exist_ok=True)
+    _synth_solver_log(case.root / "logs" / "foamRun-demo.log")
+    window.ctx.set_case(case.root)
+
+    if not window.ctx.environment_ready():
+        raise SystemExit(
+            "refusing to capture screenshots: the host does not have a verified "
+            f"OpenFOAM Foundation v14 runtime (detection={window.ctx.detection!r}); "
+            "the screenshot workflow must provision v14 before capture"
+        )
+    if "ready" not in window.env_badge.text().lower():
+        raise SystemExit(
+            f"refusing to capture screenshots: badge reads {window.env_badge.text()!r} "
+            "after a verified detection"
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--outdir", default="docs/screenshots")
@@ -66,8 +101,6 @@ def main() -> int:
 
     from PySide6.QtWidgets import QApplication
 
-    from openfoam_gui.casegen.generator import generate_case
-    from openfoam_gui.casegen.spec import CaseConfig
     from openfoam_gui.ui.main_window import MainWindow
 
     workspace = Path(tempfile.mkdtemp(prefix="openfoam-gui-shots-"))
@@ -75,17 +108,7 @@ def main() -> int:
     window = MainWindow()
     window.ctx.settings.workspace = str(workspace)
 
-    # The screenshots workflow provisions the official Foundation package first.
-    # Probe the real host so the environment screenshot reflects verified runtime
-    # state, rather than the window's initial (not yet checked) placeholder badge.
-    from openfoam_gui.core.openfoam import TargetEnvironment, detect
-
-    window.ctx.set_detection(detect(TargetEnvironment("linux"), timeout_s=45.0))
-
-    case = generate_case(CaseConfig(name="demo_cavity"), workspace)
-    (case.root / "logs").mkdir(exist_ok=True)
-    _synth_solver_log(case.root / "logs" / "foamRun-demo.log")
-    window.ctx.set_case(case.root)
+    prepare_screenshot_window(window, workspace)
     window.resize(args.width, args.height)
     window.show()
     app.processEvents()

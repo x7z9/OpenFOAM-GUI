@@ -32,6 +32,18 @@ run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then 
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is provisioned automatically from the official Foundation repository; you do not download or install OpenFOAM manually. On first app launch, the `.deb` and portable builds detect a missing runtime and install it after the package-manager transaction has finished. The app then verifies `WM_PROJECT_VERSION=14` and the core solver tools. The system may request administrator authorization (`pkexec`, or a one-time masked sudo password prompt). Network access and administrator approval are required because OpenFOAM is a system package; the password is not saved or logged. A successful setup is shown as **Foundation v14 verified** only after a fresh real probe passes. The automatic install can be explicitly disabled in **Settings → Automatically install OpenFOAM Foundation v14** or `/etc/default/openfoam-gui` (`AUTO_INSTALL_OPENFOAM=0`).
 
+The badge in the title bar is a three-state indicator, and each state means something
+different: **“checking v14 runtime…”** = the first probe has not finished yet (it is not a
+verdict); **“v14 not detected”** = no Foundation v14 runtime was found and the automatic
+installer is handling it; **“Foundation v14 ready”** = a real probe just passed
+(`WM_PROJECT_VERSION=14` plus every essential tool). A machine can run OpenFOAM perfectly
+while the badge is still in the *checking* state — that is why the screenshot at the top of
+this page is captured only after the installer and probe succeed.
+
+Prefer the terminal, or running a headless server? `openfoam-gui --provision` performs the
+same automatic install and verification without opening the GUI, and exits non-zero unless
+Foundation v14 and all core tools are present.
+
 - `sudo dpkg -i openfoam-gui_1.7.2_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
 - `openfoam-gui-1.7.2-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
@@ -85,7 +97,7 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
 
 ## Features
 
-- **Environment & Runtime** — verifies `/opt/openfoam14/etc/bashrc`, `WM_PROJECT_VERSION == 14`, and the core solver tools. Missing OpenFOAM is downloaded and installed automatically from the official Foundation repository after system authorization; the GUI never asks you to copy installation commands. It reports **verified** only after the real version/tool probe succeeds. ([14-ubuntu](https://openfoam.org/download/14-ubuntu/), [Windows/WSL2](https://openfoam.org/download/windows/))
+- **Environment & Runtime** — verifies `/opt/openfoam14/etc/bashrc`, `WM_PROJECT_VERSION == 14`, and the core solver tools. Missing OpenFOAM is downloaded and installed automatically from the official Foundation repository after system authorization; the GUI never asks you to copy installation commands. The installer script is idempotent (a verified runtime is never reinstalled), bounded (finite network timeouts, three bounded apt attempts, one installer at a time) and self-verifying (exit 0 requires a real version/tool probe). It reports **verified** only after that probe succeeds. ([14-ubuntu](https://openfoam.org/download/14-ubuntu/), [Windows/WSL2](https://openfoam.org/download/windows/))
 - **Case Setup** — wizard for 2-D planar cases: lid-driven cavity or
   inlet→outlet duct, SI-unit fluid presets, ν input, laminar or the v14-tested
   RAS models (`kEpsilon`, `realizableKE`, `ShihQuadraticKE`, `LienCubicKE`,
@@ -198,11 +210,15 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
 ## Requirements
 
 - **Linux** (native): an Ubuntu system supported by the Foundation's v14
-  packages (24.04 / 26.04). The `.deb` installs `openfoam14` for you at install
-  time and the app finishes/retries on first start; portable installs get the
-  same automatic setup on first start. Other distributions work if
-  `/opt/openfoam14` exists (e.g. from source) —
-  detection probes the actual bashrc, not the distro.
+  packages (24.04 / 26.04). On first start the app installs `openfoam14` from
+  the official Foundation repository itself, verifies it, and only then reports
+  ready — the same path works for the `.deb`, the portable tarball, a plain
+  `pip install -e .`, and headless servers via `openfoam-gui --provision`
+  (passwordless `sudo -n` is preferred there; a desktop session may use
+  `pkexec`). The installer is idempotent: an already-verified runtime is left
+  untouched, so it is safe on every launch. Other distributions work if
+  `/opt/openfoam14` exists (e.g. from source) — detection probes the actual
+  bashrc, not the distro.
 - **Windows 10/11**: WSL2 + Ubuntu. The app auto-selects your default/first
   WSL2 Ubuntu and installs `openfoam14` into it automatically on first start.
   Native Windows solvers do not exist for the Foundation's OpenFOAM; this
