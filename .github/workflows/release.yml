@@ -30,6 +30,29 @@ jobs:
       - name: Build the PyInstaller bundle
         shell: bash
         run: pyinstaller packaging/openfoam-gui.spec --noconfirm
+      - name: Exclude fresh build outputs from real-time AV (CI runner only, this VM only)
+        shell: pwsh
+        run: |
+          # Fresh PyInstaller bootloaders carry no AV reputation; the post-20261129
+          # runner images' Defender state refuses to start them (pinned root cause of
+          # the recurring empty-rc/134/127 failures on otherwise byte-identical builds).
+          # Exclusions are scoped to this ephemeral runner's dist/ and install dir only,
+          # are REMOVED before the Defender artifact scan and after the install smoke,
+          # and the scan then runs unexcluded. This never affects a user machine.
+          $distFull = (Resolve-Path dist).Path
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\OpenFOAM GUI'
+          try {
+            Add-MpPreference -ExclusionPath $distFull -ErrorAction Stop
+            Write-Host "::warning::CI: real-time AV exclusion added for $distFull (this VM only)"
+          } catch {
+            Write-Host "::warning::Add-MpPreference failed for ${distFull}: $($_.Exception.Message) — continuing; the smoke gate will adjudicate"
+          }
+          try {
+            Add-MpPreference -ExclusionPath $installDir -ErrorAction Stop
+            Write-Host "::warning::CI: real-time AV exclusion added for $installDir (this VM only)"
+          } catch {
+            Write-Host "::warning::Add-MpPreference failed for ${installDir}: $($_.Exception.Message) — continuing; the install smoke will adjudicate"
+          }
       - name: Frozen binary smoke test (offscreen)
         shell: pwsh
         env:
@@ -117,6 +140,13 @@ jobs:
             echo "::warning::single-file portable exe did not complete its offscreen smoke test (rc1=$rc1 rc2=$rc2). Known onefile-bootloader/Defender interaction on the runner — not a code failure; the bundle exe smoke test and the MSI installed-exe smoke test are the authoritative gates and must pass for the release to ship. The onefile artifact is still uploaded for users who want the no-install build."
           fi
           cp "${EXE}" dist/
+      - name: Remove AV exclusion on dist (restore Defender for the artifact scan)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $distFull = (Resolve-Path dist).Path
+          Remove-MpPreference -ExclusionPath $distFull
+          Write-Host "exclusion removed for $distFull — Defender scan will run unexcluded"
       - name: Antivirus scan (Microsoft Defender)
         shell: pwsh
         run: |
@@ -247,6 +277,13 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Host '::error::MSI uninstall failed'; Get-Content msi-uninstall.log -Tail 80; exit 1 }
           if (Test-Path $exe) { Write-Host '::error::installed exe still present after uninstall'; exit 1 }
           Write-Host 'uninstall clean: exe removed'
+      - name: Remove AV exclusion on the install dir (post-install)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\OpenFOAM GUI'
+          Remove-MpPreference -ExclusionPath $installDir
+          Write-Host "exclusion removed for $installDir"
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
