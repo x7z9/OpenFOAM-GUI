@@ -468,7 +468,7 @@ class EnvironmentPage(QWidget):
         except OSError:
             log_path = None
         self._auto_provision_job_id = self.ctx.start_job(
-            "Install OpenFOAM 14 (automatic)", plan.argv, timeout_s=2400,
+            "Install OpenFOAM 14 (automatic)", plan.argv, timeout_s=3600,
             log_file=str(log_path) if log_path is not None else None,
             stdin_text=stdin_text,
         )

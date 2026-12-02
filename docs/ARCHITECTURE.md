@@ -155,8 +155,10 @@ output leaves the machine; no telemetry is attached.
 - Every spawned process ends with a `ProcessResult` carrying `returncode`,
   `timed_out`, `cancelled`, `duration_s`; UI banners render failure from that
   object, never from heuristics.
-- OpenFOAM missing/partial → UI says "not verified" with the concrete reason;
-  install path is shown, never executed without approval.
+- OpenFOAM missing/partial → the header badge distinguishes *checking* (no
+  probe yet), *not detected* (probe found no Foundation v14) and *ready* (real
+  probe passed). The Environment page carries the concrete reason. Automatic
+  install runs once per session; a failed install is never shown as verified.
 - Self-check (`openfoam-gui --self-check`) never hangs: detection has a hard
   timeout; its failure is printed, not raised.
 
@@ -166,9 +168,10 @@ output leaves the machine; no telemetry is attached.
   activating third-party environments (same as sourcing bashrc manually), with
   fully quoted, allowlisted content.
 - WSL path translation rejects UNC paths; drive letters map to `/mnt/<d>`.
-- Sudo is used only for the official install steps with `-n` (non-interactive);
-  interactive sudo is deliberately not offered because a GUI password prompt
-  would be a worse security story than terminal commands.
+- Sudo is used only for the official install steps. Passwordless `sudo -n` is
+  preferred (works headlessly); when the desktop session requires it, one
+  masked password is piped once to `sudo -S` and never logged, persisted, or
+  placed in a process argument. `pkexec` is used when no working sudo exists.
 - `.openfoam-gui` stores no credentials; case metadata contains no secrets.
 - Log files may contain mesh/geometry names (paths) — they stay local.
 

@@ -33,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mcp-read-only", action="store_true",
                         help="With --mcp: hide and refuse action tools "
                              "(generate/import/run/write/report).")
+    parser.add_argument("--provision", action="store_true",
+                        help="Headless: run the same automatic OpenFOAM v14 provisioning the "
+                             "GUI performs on first launch, then verify the runtime and exit "
+                             "non-zero unless Foundation v14 and every core tool are present.")
     return parser
 
 
@@ -74,6 +78,67 @@ def _disable_auto_provision_for_smoke() -> None:
     os.environ["OPENFOAM_GUI_DISABLE_AUTO_PROVISION"] = "1"
 
 
+def run_provision() -> int:
+    """Headless automatic provisioning — the exact path the GUI's first launch uses.
+
+    This exists so the automatic install can be exercised on a real machine (and
+    in CI) with the same script bytes the GUI runs. It never fakes success: the
+    exit status is 0 only after a fresh detection reports Foundation v14 with
+    every essential workflow tool resolvable.
+    """
+    from openfoam_gui.core import provision
+    from openfoam_gui.core.openfoam import TargetEnvironment, detect
+    from openfoam_gui.core.platform_info import host_platform
+
+    host = host_platform()
+    if host.kind not in ("linux", "wsl"):
+        print(f"--provision is for Linux/WSL hosts (this is {host.kind!r}).")
+        return 2
+
+    target = TargetEnvironment("linux")
+    print(f"OpenFOAM GUI {__version__} — automatic provisioning ({host.detail})")
+
+    before = detect(target, timeout_s=60.0)
+    if before.v14_ok and not before.missing_tools:
+        print("  foundation v14 : already installed and verified — nothing to do")
+        return 0
+
+    plan = provision.provision_plan(target)
+    if not plan.supported or plan.argv is None:
+        print(f"  provisioning   : cannot start — {plan.reason}")
+        return 1
+
+    print(f"  provisioning   : {plan.elevation} — {plan.reason}")
+    from openfoam_gui.core.runner import JobOptions, ProcessJob
+
+    def on_line(line: str, stream: str) -> None:
+        print(f"  [{stream}] {line}", flush=True)
+
+    job = ProcessJob(plan.argv, JobOptions(timeout_s=3600.0), on_line=on_line)
+    result = job.start_and_wait()
+    if result.timed_out:
+        print("  provisioning   : TIMED OUT after 3600 s", flush=True)
+        return 1
+    if result.returncode != 0:
+        print(f"  provisioning   : failed with exit code {result.returncode}", flush=True)
+        tail = (result.stderr or "")[-2000:]
+        if tail:
+            print(tail, flush=True)
+        return 1
+
+    after = detect(target, timeout_s=60.0)
+    if not (after.v14_ok and not after.missing_tools):
+        print("  verification   : FAILED — the installer returned 0 but detection does not "
+              "show Foundation v14 with all core tools:")
+        for issue in after.issues:
+            print(f"    - {issue}")
+        if after.missing_tools:
+            print(f"    - missing tools: {', '.join(after.missing_tools)}")
+        return 1
+    print("  verification   : PASS — Foundation v14 and all core workflow tools are present")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -86,6 +151,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_check:
         return run_self_check()
+
+    if args.provision:
+        return run_provision()
 
     if args.mcp:
         from openfoam_gui import mcp_server
