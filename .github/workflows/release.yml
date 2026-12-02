@@ -53,29 +53,14 @@ jobs:
             } catch { Write-Host "Get-MpPreference unavailable: $($_.Exception.Message)" }
             exit 1
           }
-          Write-Host "=== exe pre-flight (Get-Item):"
-          try { Get-Item $exe | Format-List FullName, Length, LastWriteTime } catch { Write-Host "Get-Item failed: $_" }
-          try { Write-Host '=== Authenticode signature:'; Get-AuthenticodeSignature $exe | Format-List Status, StatusMessage, SignerCertificate | Out-String | Write-Host } catch { Write-Host "Get-AuthenticodeSignature failed: $_" }
-          try { Write-Host '=== Defender threat detections (pre-flight):'; Get-MpThreatDetection | Format-List InitialDetectionTime, Resources, ThreatName | Out-String | Write-Host } catch { Write-Host "Get-MpThreatDetection unavailable: $($_.Exception.Message)" }
-          $rc1 = $null; $rc2 = $null
-          try {
-            Write-Host "=== running $exe --self-check"
-            $out = & $exe --self-check 2>&1 | Out-String
-            $rc1 = $LASTEXITCODE
-            Write-Host "--self-check output: $out"
-            Write-Host "--self-check exit code: [$rc1]"
-          } catch {
-            Write-Host "::error::self-check invocation threw: $($_.Exception.GetType().FullName): $($_.Exception.Message)"
-          }
-          try {
-            Write-Host "=== running $exe --smoke-ui"
-            $out = & $exe --smoke-ui 2>&1 | Out-String
-            $rc2 = $LASTEXITCODE
-            Write-Host "--smoke-ui output: $out"
-            Write-Host "--smoke-ui exit code: [$rc2]"
-          } catch {
-            Write-Host "::error::smoke-ui invocation threw: $($_.Exception.GetType().FullName): $($_.Exception.Message)"
-          }
+          Write-Host "=== running $exe --self-check"
+          & $exe --self-check
+          $rc1 = $LASTEXITCODE
+          Write-Host "--self-check exit code: $rc1"
+          Write-Host "=== running $exe --smoke-ui"
+          & $exe --smoke-ui
+          $rc2 = $LASTEXITCODE
+          Write-Host "--smoke-ui exit code: $rc2"
           if ($rc1 -ne 0 -or $rc2 -ne 0) { Write-Host "::error::frozen bundle smoke test failed (self-check=$rc1, smoke-ui=$rc2)"; exit 1 }
       - name: Sign bundle exe (Authenticode, if cert configured)
         shell: pwsh
