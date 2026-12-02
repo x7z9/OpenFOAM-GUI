@@ -28,6 +28,8 @@ def test_provision_script_is_official_and_self_contained():
     # Exactly the Foundation's repository and signing key, nothing else.
     assert "https://dl.openfoam.org/gpg.key" in script
     assert "http://dl.openfoam.org/ubuntu main dev" in script
+    assert "--timeout=30 --tries=3" in script
+    assert "Acquire::http::Timeout=30" in script
     assert "install -y openfoam14" in script
     # No other package sources or mirrors are ever added.
     for forbidden in ("openfoam.com", "deb [arch=amd64] http://archive.ubuntu.com", "ppa:", "snap"):
