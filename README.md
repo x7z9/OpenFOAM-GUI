@@ -24,11 +24,11 @@ through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and config
 (usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
 run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
-- `OpenFOAM-GUI-1.7.2-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.7.2-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.7.3-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.7.3-windows-x64.exe` — single-file portable, no install
   (v1.5.1+; the portable `.exe` shipped in v1.3.0–v1.5.0 was broken and is
   superseded — use the MSI or the zip for those versions)
-- `OpenFOAM-GUI-1.7.2-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.7.3-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is provisioned automatically from the official Foundation repository; you do not download or install OpenFOAM manually. On first app launch, the `.deb` and portable builds detect a missing runtime and install it after the package-manager transaction has finished. The app then verifies `WM_PROJECT_VERSION=14` and the core solver tools. The system may request administrator authorization (`pkexec`, or a one-time masked sudo password prompt). Network access and administrator approval are required because OpenFOAM is a system package; the password is not saved or logged. A successful setup is shown as **Foundation v14 verified** only after a fresh real probe passes. The automatic install can be explicitly disabled in **Settings → Automatically install OpenFOAM Foundation v14** or `/etc/default/openfoam-gui` (`AUTO_INSTALL_OPENFOAM=0`).
 
@@ -44,8 +44,8 @@ Prefer the terminal, or running a headless server? `openfoam-gui --provision` pe
 same automatic install and verification without opening the GUI, and exits non-zero unless
 Foundation v14 and all core tools are present.
 
-- `sudo dpkg -i openfoam-gui_1.7.2_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.7.2-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.7.3_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.7.3-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 The first-run install progress is shown in the Environment page and saved to the app configuration directory as `provision.log` (Linux default: `~/.config/openfoam-gui/provision.log`).
@@ -312,6 +312,25 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the engineering decisions
 (execution model, security, parsers, validation philosophy), [docs/TESTING.md](docs/TESTING.md)
 for coverage and how CI exercises the real v14 toolchain, and
 [docs/FEA-FSI.md](docs/FEA-FSI.md) for the FEA/FSI boundary.
+
+## Verification: the automatic setup is proven, not assumed
+
+The `e2e-first-launch` CI job starts on a **clean Ubuntu 24.04 runner that has no
+OpenFOAM** (it asserts `/opt/openfoam14` and `foamRun` are absent), installs this app,
+and then boots the real GUI exactly as a first launch does — auto-provisioning on, no
+manual steps. The job passes only when:
+
+1. the automatic installer finishes and the header badge reads **Foundation v14 ready**,
+2. the app's own probe reports `WM_PROJECT_VERSION=14` with every core tool resolved,
+3. `provision.log` shows the official `openfoam.org` repository was used,
+4. a second launch is a **no-op** (idempotent — no apt churn on a working system), and
+5. a real `blockMesh` → `checkMesh` → `foamRun` cavity solve completes on that
+   auto-installed runtime (a skipped solver test fails the job).
+
+That job is unconditional on `main` — you can read its evidence in the run's check
+annotations ("Automatic OpenFOAM v14 setup proved", "Real solver run on auto-installed
+v14"). The separate `integration-v14` job pre-installs v14 and proves solver behaviour;
+this one proves the *installation and verification* path users actually hit.
 
 ## Status & limitations (read this)
 

@@ -9,5 +9,5 @@ not ship a native solver: the officially supported route is WSL2 + Ubuntu,
 with the application driving the distro through ``wsl.exe``.
 """
 
-__version__ = "1.7.2"
+__version__ = "1.7.3"
 __openfoam_target__ = "OpenFOAM Foundation v14"
