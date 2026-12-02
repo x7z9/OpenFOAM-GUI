@@ -257,6 +257,13 @@ jobs:
             echo "::error::FIRSTLAUNCHLOG_B64=$(tail -c 8000 "$RUNNER_TEMP/first-launch.log" | base64 -w0)"
             exit "$rc"
           fi
+          # Durable evidence in the check annotation (log downloads can be
+          # unavailable to collectors; annotations are always readable):
+          # the badge text plus the verified version line printed by the script.
+          EVIDENCE=$(grep -aE '^E2E (badge|version|tools):' "$RUNNER_TEMP/first-launch.log" | tr '\n' ' ')
+          echo "::notice title=Automatic OpenFOAM v14 setup proved::$EVIDENCE"
+          grep -aq 'E2E badge: .*Foundation v14 ready' "$RUNNER_TEMP/first-launch.log" \
+            || { echo "::error::badge never reached Foundation v14 ready"; exit 1; }
       - name: Provisioning log (proves the official script ran, not a shortcut)
         run: |
           LOG="$HOME/.config/openfoam-gui/provision.log"
@@ -287,6 +294,15 @@ jobs:
             echo "::error::SOLVERLOG_B64=$(tail -c 6000 "$RUNNER_TEMP/solver.log" | base64 -w0)"
             exit "$rc"
           fi
+          # A skip would mean the integration module decided v14 was absent.
+          # This job just installed it, so skipping is a failure, not a pass.
+          if grep -aq 'skipped' "$RUNNER_TEMP/solver.log"; then
+            echo "::error::solver test was SKIPPED — the auto-installed runtime was not detected"
+            exit 1
+          fi
+          grep -aq '2 passed' "$RUNNER_TEMP/solver.log" \
+            || { echo "::error::expected exactly the 2 real v14 integration tests to pass"; exit 1; }
+          echo "::notice title=Real solver run on auto-installed v14::blockMesh -> checkMesh -> foamRun passed end-to-end"
       - name: Headless self-check after automatic install
         run: |
           openfoam-gui --self-check | tee "$RUNNER_TEMP/selfcheck.log"
