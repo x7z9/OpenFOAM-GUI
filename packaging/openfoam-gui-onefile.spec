@@ -26,7 +26,7 @@ a = Analysis(
     [os.path.join(HERE, "app_entry.py")],
     pathex=[ROOT],
     binaries=[],
-    datas=[(os.path.join(HERE, 'assets', 'openfoam-gui-48.png'), '.'),
+    datas=[(os.path.join(ROOT, 'openfoam_gui', 'ui', 'assets'), 'openfoam_gui/ui/assets'),
            (os.path.join(HERE, 'assets', 'openfoam-gui-256.png'), '.'),
            (os.path.join(ROOT, 'openfoam_gui', 'web'), 'web')],
     hiddenimports=hidden,

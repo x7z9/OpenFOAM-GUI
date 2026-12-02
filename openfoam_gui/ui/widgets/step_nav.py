@@ -7,11 +7,14 @@ from PySide6.QtWidgets import QButtonGroup, QFrame, QLabel, QPushButton, QVBoxLa
 
 from openfoam_gui.ui.icons import icon
 
+# NOTE on "&&": Qt buttons treat a single "&" as a mnemonic marker and do not
+# render it. To show a literal ampersand the text must contain "&&". These
+# titles are correct as written — do not "clean up" the doubled ampersands.
 STEPS: list[tuple[str, str, str]] = [
     ("environment", "1", "Environment"),
     ("case", "2", "Case Setup"),
-    ("mesh", "3", "Geometry & Mesh"),
-    ("models", "4", "Models & BCs"),
+    ("mesh", "3", "Geometry && Mesh"),
+    ("models", "4", "Models && BCs"),
     ("validation", "5", "Validation"),
     ("run", "6", "Run"),
     ("monitor", "7", "Monitor"),
@@ -23,10 +26,17 @@ EXTRA_TOOLS: list[tuple[str, str]] = [
     ("generator", "Case Generator"),
     ("tools", "Tool Check"),
     ("terminal", "Terminal"),
-    ("reports", "Data & Reports"),
+    ("reports", "Data && Reports"),
     ("predict", "Predict (ML)"),
     ("ai", "AI Lab"),
+    ("notifications", "Notifications"),
 ]
+
+# Pages that only make sense on some hosts. "windows" is injected on Windows
+# only, because diagnosing WSL2 on Linux would be noise.
+HOST_PAGES: dict[str, tuple[str, str]] = {
+    "windows": ("Windows setup", "Diagnose and fix WSL2 so OpenFOAM can run"),
+}
 
 TOOLTIPS = {
     "generator": "OpenFOAM Research Masterclass — offline case generator; import the ZIP and run",
@@ -42,6 +52,8 @@ TOOLTIPS = {
     "reports": "CSV per run, dataset CSV for ML, self-contained HTML report, foamToVTK",
     "predict": "Train on your own runs — predict final residuals / runtime early",
     "ai": "CFD assistant — bring your own API key (OpenAI, Claude, Groq, …) or Ollama",
+    "notifications": "Notification history — install, run and repair outcomes",
+    "windows": "WSL2 diagnosis and repair — the route to OpenFOAM on Windows 10/11",
     "terminal": "Embedded shell — bash on a pty (Linux) / bash in WSL2 (Windows)",
 }
 
@@ -83,6 +95,17 @@ class StepNav(QFrame):
         for key, title in EXTRA_TOOLS:
             self._add_tool(layout, key, title)
 
+        # Host-specific section (Windows only). Created empty so toggling a
+        # host never needs the sidebar rebuilt.
+        self._host_caption = QLabel("THIS PC")
+        self._host_caption.setObjectName("navCaption")
+        self._captions.append(self._host_caption)
+        self._host_caption.hide()
+        layout.addWidget(self._host_caption)
+        self._host_layout = QVBoxLayout()
+        self._host_layout.setSpacing(4)
+        layout.addLayout(self._host_layout)
+
         layout.addStretch(1)
         layout.addSpacing(8)
 
@@ -90,6 +113,18 @@ class StepNav(QFrame):
         self.footer.setWordWrap(True)
         self.footer.setStyleSheet("font-size: 10px; color:#94a3b8; padding: 0 14px;")
         layout.addWidget(self.footer)
+
+    @staticmethod
+    def _size_nav_button(button: QPushButton) -> None:
+        """Give a nav row enough height for its QSS padding.
+
+        QSS padding does not feed into sizeHint(), so a 13px font with 11px
+        vertical padding was allocated Qt's 24px default and the text was
+        clipped top and bottom. Derive the height from the font metrics
+        instead of hard-coding pixels, so it also holds at large DPI.
+        """
+        metrics = button.fontMetrics()
+        button.setMinimumHeight(metrics.height() + 24)  # 2 x 11px padding + border
 
     def _add_tool(self, layout, key: str, title: str) -> None:
         button = QPushButton()
@@ -100,6 +135,7 @@ class StepNav(QFrame):
         button.setIcon(icon(key, "#334155", 18))
         button.setText(f"  {title}")
         button.setProperty("fullText", f"  {title}")
+        self._size_nav_button(button)
         button.clicked.connect(lambda _=False, k=key: self.navigated.emit(k))
         self.group.addButton(button)
         layout.addWidget(button)
@@ -114,10 +150,29 @@ class StepNav(QFrame):
         button.setIcon(icon(key, "#334155", 18))
         button.setText(f"  {number}.  {title}")
         button.setProperty("fullText", f"  {number}.  {title}")
+        self._size_nav_button(button)
         button.clicked.connect(lambda _=False, k=key: self.navigated.emit(k))
         self.group.addButton(button)
         layout.addWidget(button)
         self._buttons[key] = button
+
+    def set_host_caption_visible(self, visible: bool) -> None:
+        self._host_caption.setVisible(bool(visible) and bool(
+            self._host_layout.count()))
+
+    def add_host_page(self, key: str, title: str) -> None:
+        """Expose a page that only exists on this host (e.g. Windows setup)."""
+        if key in self._buttons:
+            return
+        self._host_caption.setVisible(True)
+        self._add_tool(self._host_layout, key, title)
+
+    def remove_host_page(self, key: str) -> None:
+        button = self._buttons.pop(key, None)
+        if button is not None:
+            self.group.removeButton(button)
+            button.setParent(None)
+            button.deleteLater()
 
     def set_current(self, key: str) -> None:
         if key in self._buttons:
@@ -143,7 +198,10 @@ class StepNav(QFrame):
         if self.footer is not None:
             self.footer.setVisible(not compact)
         for caption in getattr(self, "_captions", []):
-            caption.setVisible(not compact)
+            if caption is getattr(self, "_host_caption", None):
+                self.set_host_caption_visible(not compact)
+            else:
+                caption.setVisible(not compact)
         if compact:
             for button in self._buttons.values():
                 button.setText("")

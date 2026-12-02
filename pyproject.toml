@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openfoam-gui"
-version = "1.8.0"
+version = "1.9.0"
 description = "Production desktop GUI for the OpenFOAM Foundation v14 CFD suite (native Linux, or Windows via WSL2 + Ubuntu)"
 readme = "README.md"
 license = { text = "MIT" }
@@ -26,6 +26,10 @@ dependencies = [
     "PySide6>=6.6,<7",
     "matplotlib>=3.8,<4",
     "numpy>=1.24",
+    # Embedded case generator: shows the bundled web app inside the window
+    # instead of sending the user to an external browser. The UI degrades to
+    # the browser path when this is absent (slim installs), never fails.
+    "PySide6-WebEngine>=6.6,<7; platform_system != 'Darwin'",
 ]
 
 [project.optional-dependencies]
@@ -46,7 +50,9 @@ openfoam-gui-gui = "openfoam_gui.app:main"
 include = ["openfoam_gui*"]
 
 [tool.setuptools.package-data]
-openfoam_gui = ["web/**/*", "web/*"]
+# Brand assets travel with the wheel so the window icon and spin-box chevrons
+# exist in an installed copy, not just in a source checkout.
+openfoam_gui = ["web/**/*", "web/*", "ui/assets/*.png", "ui/assets/*.ico"]
 
 [tool.ruff]
 line-length = 110

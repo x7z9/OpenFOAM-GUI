@@ -187,6 +187,13 @@ output leaves the machine; no telemetry is attached.
   CI's `integration-v14` job is the source of truth for solver behaviour.
 - ParaView launch is fire-and-forget detached; no status UI beyond the banner.
 - No auto-update, no telemetry (`check_updates` is stored but always false).
+- **WSL2 repair actions are not executed on a real Windows 11 machine in this
+  repository's CI.** The diagnosis logic is unit-tested against the documented
+  output of every failure mode (`tests/test_wsl_doctor.py`), and the commands are
+  the Microsoft-documented remedies, but the elevated `dism`/`bcdedit`/`wsl
+  --install` invocations have not been observed on hardware here. Windows CI
+  (`windows-unit`) runs the same logic, so a regression in parsing or verdict
+  selection fails the build; physical firmware behaviour cannot be simulated.
 
 ## 9. v1.2.0 additions (tools & install, reports, ML prediction, AI chat)
 
@@ -408,3 +415,84 @@ Measured with the real Qt layout engine before and after the rebuild:
 v1.7: window forced to 1024×800 on every screen (12/15 pages clipped).
 v1.8: window 1256×696 on a 1280×720 screen; 0/15 pages clipped at 1024×600,
 1280×720 or 1366×768, with zero sibling overlaps detected.
+
+## 12. Windows 11 / WSL2 diagnosis and repair (v1.9.0)
+
+### 12.1 Why this exists
+
+OpenFOAM Foundation v14 has **no native Windows build**; the supported route is
+Ubuntu inside WSL2. When WSL2 cannot start, nothing in this app can run. In
+practice "WSL does not work on Windows 11" is not one failure but a small set,
+each with a different fix:
+
+| Measured state | Verdict | Fix |
+|---|---|---|
+| `HypervisorPresent=False`, firmware virtualization off | `virtualization-off` | BIOS/UEFI: Intel VT-x / AMD-V + NX |
+| Firmware on, hypervisor absent (`HCS_E_HYPERV_NOT_INSTALLED`) | `virtualization-off` | BIOS: NX / No-Execute, then `bcdedit /set hypervisorlaunchtype Auto` |
+| `Windows Subsystem for Linux` / `VirtualMachinePlatform` disabled | `features-off` | `dism ... /enable-feature` + reboot |
+| `wsl.exe` absent | `wsl-missing` | `wsl --install -d Ubuntu-24.04 --no-launch` |
+| WSL present, no distro registered | `no-distro` | `wsl --install -d Ubuntu-24.04` |
+| Distro version 1 | `wsl1-only` | `wsl --set-default-version 2` + `--set-version` |
+| Distro registered, kernel will not boot | `wsl-broken` | `wsl --update --web-download` (then reboot) |
+| Distro boots a kernel | `wsl2-ready` | nothing to do — OpenFOAM installs itself |
+
+### 12.2 `core/wsl_doctor.py`
+
+Pure Python, no Qt, so it is testable anywhere. `Probes(run, which, powershell)`
+makes every host call injectable; `diagnose()` returns a `Diagnosis` carrying
+each `Check` **with its verbatim evidence**.
+
+Honesty rules, enforced by tests:
+
+- `unknown` is a first-class status and is never rendered as a pass. If
+  PowerShell is missing, the virtualization and feature checks report `unknown`.
+- A verdict is only `wsl2-ready` when the platform probe *and* an actual
+  `uname -r` inside a WSL2 distro both succeed **and** the required optional
+  features are not reported disabled.
+- Remedies are filtered by verdict (`_VERDICT_ACTIONS`), so a working machine is
+  never told to install WSL, and a BIOS fix is only offered when firmware
+  virtualization is genuinely measured as off (otherwise the NX/No-Execute hint
+  is offered instead — sending someone into the BIOS for the wrong setting is
+  worse than saying nothing).
+
+### 12.3 UI
+
+A dedicated **Windows setup & WSL2** page (added to navigation only on Windows
+hosts) shows: the verdict in one sentence, every precondition with evidence, the
+elevated fix for that specific failure, BIOS hints per vendor, and the command
+output. The Environment page gains *"WSL not working? Diagnose this PC"* exactly
+where the user discovers the problem.
+
+Elevation uses `Start-Process -Verb RunAs` so Windows shows its own UAC prompt;
+commands are passed as argv vectors, never through a shell.
+
+## 13. Notifications (v1.9.0)
+
+`core/notifications.py` is a dependency-free bus + persisted history
+(`~/.config/openfoam-gui/notifications.json`, atomic writes, 100-item cap,
+30-day expiry, torn writes tolerated).
+
+- Levels `info/success/warning/error`; the *caller* picks from measured facts.
+- Repeats with the same title+level+source collapse into a counter, so a solver
+  warning logged 200 times is one entry showing `×200`.
+- A notification can carry an **action** (callable + label), so a failure is
+  never a dead end: "install failed" offers *Open the install log*, "run failed"
+  offers *Open Run*, "WSL blocked" offers *Open Windows setup*.
+- The top-bar bell colours itself by the worst unread level; the Notifications
+  page shows the full history.
+
+Wired sources: runtime verification, automatic provisioning (success/failure),
+solver run completion/failure, WSL diagnosis and repair.
+
+## 14. Branding (v1.9.0)
+
+`core/branding.py` is the single source of truth for the mark: `draw_mark()`
+paints one geometry at any size, `app_icon()` builds the multi-resolution window
+icon (16→512, so the taskbar is crisp on HiDPI), and `write_icon_assets()`
+regenerates the committed PNG set **and** the multi-size `.ico` used by the
+installers. The window sets its icon and desktop file name at startup, and
+`brand_name()` produces the title.
+
+Variant rule learned the hard way: on the teal tile the strokes are light; on a
+transparent surface they must be dark, otherwise the tile-less mark is invisible
+on white.

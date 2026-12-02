@@ -23,6 +23,15 @@ from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 from openfoam_gui.ui.widgets.console import ConsoleWidget
 
 
+def _notify(ctx, title: str, body: str, level: str, source: str = "",
+            action_label: str = "", action=None) -> None:
+    """Publish a run event when the context supports notifications."""
+    notify = getattr(ctx, "notify", None)
+    if callable(notify):
+        notify(title, body, level, source=source,
+               action_label=action_label, action=action)
+
+
 class RunPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
@@ -250,6 +259,12 @@ class RunPage(QWidget):
             )
             self.console.append_system(f"✗ step failed: {self._step} ({reason})")
             self.summary_label.setText(f"Run ended: {self._step} {reason}.")
+            _notify(
+                self.ctx, f"Run failed: {self._step}",
+                f"{reason}. The case is unchanged; open Run to retry or read the console.",
+                "error", source="run",
+                action_label="Open Run", action=lambda: self.ctx.signals.navigate_to.emit("run"),
+            )
             return
 
         self.console.append_system(f"✓ {self._step} completed in {duration:.1f}s")
@@ -269,6 +284,14 @@ class RunPage(QWidget):
             if co is not None else
             f"Run completed. Steps: {len(self._steps)}. Final residuals: {residual_note}.",
             "success",
+        )
+        _notify(
+            self.ctx, "Solver run finished",
+            f"{len(self._steps)} step(s) completed in {duration:.0f}s."
+            + (f" Max Courant {co:.2f}." if co is not None else ""),
+            "success", source="run",
+            action_label="Open Monitor",
+            action=lambda: self.ctx.signals.navigate_to.emit("monitor"),
         )
         self.summary_label.setText(
             f"Case: {case}\nLog: {self.ctx.last_log_path}\n"

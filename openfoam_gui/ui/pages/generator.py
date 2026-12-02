@@ -30,6 +30,15 @@ from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 UPSTREAM_REPO = "https://github.com/x7z9/openfoam-case-generator"
 
 
+def webengine_available() -> bool:
+    """Is QtWebEngine importable? Checked lazily, never required to import the app."""
+    try:
+        import PySide6.QtWebEngineWidgets  # noqa: F401
+    except Exception:  # noqa: BLE001 - absent on slim installs by design
+        return False
+    return True
+
+
 class GeneratorPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
@@ -82,12 +91,33 @@ class GeneratorPage(QWidget):
         self.upstream_button.setObjectName("link")
         self.upstream_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl(UPSTREAM_REPO)))
+        self.embed_button = QPushButton("Open embedded")
+        self.embed_button.setToolTip(
+            "Show the generator inside this window — no browser tab, no "
+            "external app."
+        )
+        self.embed_button.clicked.connect(self._toggle_embed)
         buttons.addWidget(self.launch_button)
+        buttons.addWidget(self.embed_button)
         buttons.addWidget(self.check_button)
         buttons.addWidget(self.copy_url_button)
         buttons.addStretch(1)
         buttons.addWidget(self.upstream_button)
         launch_card.add_layout(buttons)
+
+        self.embed_hint = QLabel("")
+        self.embed_hint.setWordWrap(True)
+        self.embed_hint.setStyleSheet("font-size:11px; color:#64748b;")
+        launch_card.add_widget(self.embed_hint)
+
+        # Embedded browser host: created on demand so machines without
+        # QtWebEngine never pay for it (and never fail to start the app).
+        self._web = None
+        self._web_host = QWidget()
+        self._web_host.setVisible(False)
+        self._web_layout = QVBoxLayout(self._web_host)
+        self._web_layout.setContentsMargins(0, 0, 0, 0)
+        launch_card.add_widget(self._web_host)
         layout.addWidget(launch_card)
 
         # ---------------------------------------------------------- import
@@ -146,8 +176,12 @@ class GeneratorPage(QWidget):
                 "Click Launch; the exact local URL is logged below."
             )
             self.launch_button.setEnabled(True)
+            self.embed_button.setEnabled(True)
             self.check_button.setEnabled(True)
             self.copy_url_button.setEnabled(True)
+            self.embed_button.setText(
+                "Open embedded" if webengine_available() else "Open in browser"
+            )
         else:
             self.status_label.setText(
                 "✗ Bundled web app not found (source checkout without the web build). "
@@ -176,6 +210,41 @@ class GeneratorPage(QWidget):
             return
         QDesktopServices.openUrl(QUrl(self._base_url))
         self._log(f"Opened {self._base_url} in the default browser.")
+
+    def _toggle_embed(self):
+        """Open the generator inside the app, or explain why that is not possible."""
+        if self._web is not None and self._web_host.isVisible():
+            self._web_host.setVisible(False)
+            self.embed_button.setText("Open embedded")
+            return
+        if not self._ensure_server():
+            return
+        if not webengine_available():
+            self.embed_hint.setText(
+                "This build has no QtWebEngine, so the generator opens in your "
+                "default browser instead — same app, same offline server. Install "
+                "'PySide6-Addons' (or the full PySide6) to enable the embedded view."
+            )
+            self._launch()
+            return
+        from PySide6.QtCore import QUrl
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+
+        if self._web is None:
+            self._web = QWebEngineView()
+            self._web.setMinimumHeight(420)
+            self._web.urlChanged.connect(
+                lambda url: self._log(f"Embedded view → {url.toString()}")
+            )
+            self._web_layout.addWidget(self._web)
+        self._web.setUrl(QUrl(self._base_url))
+        self._web_host.setVisible(True)
+        self.embed_button.setText("Hide embedded")
+        self.embed_hint.setText(
+            "Running inside the app from the local read-only server. Downloads "
+            "go to your normal Downloads folder; import the ZIP below."
+        )
+        self._log(f"Embedded view loaded {self._base_url}")
 
     def _copy_url(self):
         if not self._ensure_server():

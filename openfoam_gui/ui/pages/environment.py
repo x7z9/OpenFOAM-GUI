@@ -33,6 +33,26 @@ REFERENCE_URLS = {
 }
 
 
+def _notify(ctx, title: str, body: str, level: str, source: str = "",
+            action_label: str = "", action=None) -> None:
+    """Publish an event if this context supports it (keeps pages testable)."""
+    notify = getattr(ctx, "notify", None)
+    if callable(notify):
+        notify(title, body, level, source=source,
+               action_label=action_label, action=action)
+
+
+def _log_action(ctx, log_path) -> tuple:
+    """Action + label that opens the provisioning log, or a no-op placeholder."""
+    if log_path is None:
+        return None, ""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    return (lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(log_path))),
+            "Open the install log")
+
+
 class EnvironmentPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
@@ -104,6 +124,20 @@ class EnvironmentPage(QWidget):
         self.wsl_install_button.clicked.connect(self._start_wsl_install)
         self.wsl_install_button.setVisible(False)
         host_card.add_widget(self.wsl_install_button)
+
+        # "WSL does not work" is the most common Windows 11 failure, and it has
+        # several different causes (BIOS virtualization, features off, kernel
+        # stale, WSL1 distro). Guessing wastes the user's time, so this opens
+        # the page that *measures* the machine and offers the exact fix.
+        self.wsl_diagnose_button = QPushButton(
+            "WSL not working? Diagnose this PC")
+        self.wsl_diagnose_button.setToolTip(
+            "Measures the Windows features, firmware virtualization and the WSL2 "
+            "kernel, then gives the exact fix for this machine."
+        )
+        self.wsl_diagnose_button.clicked.connect(self._open_windows_setup)
+        self.wsl_diagnose_button.setVisible(False)
+        host_card.add_widget(self.wsl_diagnose_button)
         layout.addWidget(host_card)
 
         # ------------------------------------------------------ detection card
@@ -236,14 +270,17 @@ class EnvironmentPage(QWidget):
                 combo.setCurrentIndex(default_index)
                 self.wsl_help.setVisible(False)
                 self.wsl_install_button.setVisible(False)
+                self.wsl_diagnose_button.setVisible(False)
             else:
                 combo.addItem("No WSL2 distro found", None)
                 self.wsl_help.setVisible(True)
                 self.wsl_install_button.setVisible(True)
+                self.wsl_diagnose_button.setVisible(True)
         else:
             combo.addItem("Native Linux", None)
             combo.setEnabled(False)
             self.wsl_help.setVisible(False)
+            self.wsl_diagnose_button.setVisible(False)
         combo.blockSignals(False)
 
     def _run_detection(self) -> None:
@@ -311,6 +348,11 @@ class EnvironmentPage(QWidget):
                     "Proceed to Case Setup.",
                     "success",
                 )
+                _notify(
+                    self.ctx, "OpenFOAM v14 verified — ready to run",
+                    "WM_PROJECT_VERSION=14 and the solver tools probe passed.",
+                    "success", source="environment",
+                )
         elif report.bashrc_present:
             self.verdict_banner.set_text(
                 "An OpenFOAM installation was found but it is NOT Foundation v14 — refusing to "
@@ -340,6 +382,10 @@ class EnvironmentPage(QWidget):
         self._maybe_auto_provision(report)
 
     # ------------------------------------------------------- WSL bootstrap
+    def _open_windows_setup(self) -> None:
+        """Jump to the WSL2 doctor page (Windows only)."""
+        self.ctx.signals.navigate_to.emit("windows")
+
     def _start_wsl_install(self, auto: bool = False) -> None:
         plan_ok, reason, argv = provision.wsl_install_plan()
         self.install_card.setVisible(True)
@@ -493,6 +539,21 @@ class EnvironmentPage(QWidget):
             note += (
                 "\nAutomatic installation did not complete. Check the messages above and network access, "
                 "then retry. The runtime is verified only after a fresh version/tool probe passes."
+            )
+            log_path = provision.provision_log_path()
+            action, label = _log_action(self.ctx, log_path)
+            _notify(
+                self.ctx, "OpenFOAM v14 automatic install failed",
+                f"The installer exited with code {code}. Nothing is marked verified until a "
+                "fresh probe passes.",
+                "error", source="environment",
+                action_label=label, action=action,
+            )
+        else:
+            _notify(
+                self.ctx, "OpenFOAM v14 automatic install finished",
+                "Re-checking the runtime now; 'ready' appears only after the probe passes.",
+                "info", source="environment",
             )
         self.install_log.appendPlainText(note)
         self.ctx.signals.job_line.disconnect(self._on_install_line)

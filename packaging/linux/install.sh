@@ -9,7 +9,7 @@ APP_DIR="$HOME/.local/share/openfoam-gui"
 APPS_DIR="$HOME/.local/share/applications"
 ICONS_DIR="$HOME/.local/share/icons/hicolor"
 
-mkdir -p "$BIN_DIR" "$APP_DIR" "$APPS_DIR" "$ICONS_DIR/48x48/apps" "$ICONS_DIR/256x256/apps"
+mkdir -p "$BIN_DIR" "$APP_DIR" "$APPS_DIR" "$ICONS_DIR/48x48/apps" "$ICONS_DIR/128x128/apps" "$ICONS_DIR/256x256/apps" "$ICONS_DIR/512x512/apps"
 
 if [ -d "$SRC" ]; then
   cp -a "$SRC"/. "$APP_DIR/"

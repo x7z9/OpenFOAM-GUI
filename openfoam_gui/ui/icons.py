@@ -228,6 +228,31 @@ def _draw_generator(p, path, s):
     _poly(p, path)
 
 
+def _draw_notifications(p, path, s):
+    # bell with a clapper — unmistakable at 18px
+    body = QPainterPath()
+    body.moveTo(s * 0.30, s * 0.62)
+    body.lineTo(s * 0.30, s * 0.46)
+    body.cubicTo(s * 0.30, s * 0.30, s * 0.40, s * 0.24, s * 0.50, s * 0.24)
+    body.cubicTo(s * 0.60, s * 0.24, s * 0.70, s * 0.30, s * 0.70, s * 0.46)
+    body.lineTo(s * 0.70, s * 0.62)
+    body.lineTo(s * 0.76, s * 0.68)
+    body.lineTo(s * 0.24, s * 0.68)
+    body.closeSubpath()
+    _poly(p, body)
+    clapper = QPainterPath()
+    clapper.addEllipse(s * 0.44, s * 0.72, s * 0.12, s * 0.09)
+    _poly(p, clapper)
+
+
+def _draw_windows(p, path, s):
+    # 2x2 window panes — the Windows mark, drawn as plain geometry
+    for dx, dy in ((0.20, 0.20), (0.53, 0.20), (0.20, 0.53), (0.53, 0.53)):
+        pane = QPainterPath()
+        pane.addRoundedRect(s * dx, s * dy, s * 0.27, s * 0.27, 1.5, 1.5)
+        _poly(p, pane)
+
+
 def _draw_logo(p, path, s):
     # hexagonal foam cell cluster with wave
     import math
@@ -266,6 +291,8 @@ ICON_BUILDERS = {
     "ai": _draw_ai,
     "terminal": _draw_terminal,
     "generator": _draw_generator,
+    "notifications": _draw_notifications,
+    "windows": _draw_windows,
     "logo": _draw_logo,
 }
 

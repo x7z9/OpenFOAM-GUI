@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QFrame,
@@ -10,12 +10,14 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from openfoam_gui import __version__
+from openfoam_gui.core.branding import app_icon, brand_name, logo_pixmap
 from openfoam_gui.ui.badge import (
     BADGE_CHECKING_TEXT,
     BADGE_STYLES,
@@ -23,7 +25,6 @@ from openfoam_gui.ui.badge import (
     badge_state,
 )
 from openfoam_gui.ui.context import AppContext
-from openfoam_gui.ui.icons import icon
 from openfoam_gui.ui.layout import (
     MIN_WINDOW_HEIGHT,
     MIN_WINDOW_WIDTH,
@@ -37,6 +38,7 @@ from openfoam_gui.ui.pages.generator import GeneratorPage
 from openfoam_gui.ui.pages.mesh import MeshPage
 from openfoam_gui.ui.pages.models import ModelsPage
 from openfoam_gui.ui.pages.monitor import MonitorPage
+from openfoam_gui.ui.pages.notifications import NotificationsPage
 from openfoam_gui.ui.pages.post import PostPage
 from openfoam_gui.ui.pages.predict import PredictPage
 from openfoam_gui.ui.pages.reports import ReportsPage
@@ -45,10 +47,20 @@ from openfoam_gui.ui.pages.settings import SettingsPage
 from openfoam_gui.ui.pages.terminal import TerminalPage
 from openfoam_gui.ui.pages.tools import ToolCheckPage
 from openfoam_gui.ui.pages.validation import ValidationPage
+from openfoam_gui.ui.pages.windows_setup import WindowsSetupPage
 from openfoam_gui.ui.theme import stylesheet
-from openfoam_gui.ui.widgets.step_nav import EXTRA_TOOLS, STEPS, StepNav
+from openfoam_gui.ui.widgets.notifications import (
+    NotificationBell,
+    NotificationCenterPanel,
+)
+from openfoam_gui.ui.widgets.step_nav import EXTRA_TOOLS, HOST_PAGES, STEPS, StepNav
 
-PAGE_ORDER = [key for key, _, _ in STEPS] + [key for key, _ in EXTRA_TOOLS] + ["settings"]
+PAGE_ORDER = (
+    [key for key, _, _ in STEPS]
+    + [key for key, _ in EXTRA_TOOLS]
+    + ["settings"]
+)
+# Host-specific pages are appended at construction when the host qualifies.
 
 PAGE_TITLES = {
     "environment": "Environment & Runtime",
@@ -66,6 +78,8 @@ PAGE_TITLES = {
     "generator": "Case Generator",
     "ai": "AI Lab — CFD chat",
     "settings": "Settings",
+    "notifications": "Notifications",
+    "windows": "Windows setup & WSL2",
 }
 
 
@@ -95,7 +109,8 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.ctx = AppContext()
-        self.setWindowTitle(f"OpenFOAM GUI — Foundation v14  ·  v{__version__}")
+        self.setWindowTitle(brand_name(__version__))
+        self.setWindowIcon(app_icon())
         self._fit_to_screen()
         self.setStyleSheet(stylesheet())
 
@@ -132,9 +147,19 @@ class MainWindow(QMainWindow):
             "predict": PredictPage(self.ctx),
             "generator": GeneratorPage(self.ctx),
             "ai": AILabPage(self.ctx),
+            "notifications": NotificationsPage(self.ctx),
             "settings": SettingsPage(self.ctx),
         }
-        for key in PAGE_ORDER:
+        # The WSL2 doctor only makes sense on Windows; on Linux this app runs
+        # OpenFOAM natively, so the entry is simply not created there.
+        if self.ctx.host.is_windows:
+            self.pages["windows"] = WindowsSetupPage(self.ctx)
+        self.page_order = list(PAGE_ORDER)
+        if "windows" in self.pages:
+            self.page_order.insert(self.page_order.index("notifications") + 1, "windows")
+            self.nav.add_host_page("windows", HOST_PAGES["windows"][0])
+            self.nav.set_host_caption_visible(True)
+        for key in self.page_order:
             host = PageScrollArea(self.pages[key], self.stack)
             host.viewport().installEventFilter(host)
             self.page_hosts[key] = host
@@ -222,7 +247,8 @@ class MainWindow(QMainWindow):
         layout.setSpacing(12)
 
         logo = QLabel()
-        logo.setPixmap(icon("logo", "#0e7490", 30).pixmap(30, 30))
+        logo.setPixmap(logo_pixmap(30))
+        logo.setFixedSize(30, 30)
         self.app_icon = logo
         layout.addWidget(logo)
 
@@ -256,7 +282,45 @@ class MainWindow(QMainWindow):
         )
         self.env_badge.setStyleSheet(BADGE_STYLES["checking"])
         layout.addWidget(self.env_badge)
+
+        # Notification bell: always present, colours itself by the worst unread
+        # level so a failed run is visible from any page.
+        self.bell = NotificationBell(self.ctx.notifications)
+        self.bell.clicked_center.connect(self._toggle_notifications)
+        layout.addWidget(self.bell)
+        self._notification_popup = None
         return bar
+
+    # ------------------------------------------------------- notifications UI
+    def _toggle_notifications(self) -> None:
+        """Show the notification history in a popup anchored under the bell."""
+        if self._notification_popup is not None and self._notification_popup.isVisible():
+            self._notification_popup.close()
+            return
+        popup = QFrame(self, Qt.WindowType.Popup)
+        popup.setObjectName("notifyPopup")
+        popup.setStyleSheet(
+            "QFrame#notifyPopup { background:#ffffff; border:1px solid #e3e8f0;"
+            " border-radius:12px; }"
+        )
+        popup.setMinimumWidth(460)
+        popup.setMaximumWidth(560)
+        layout = QVBoxLayout(popup)
+        layout.setContentsMargins(0, 0, 0, 0)
+        panel = NotificationCenterPanel(self.ctx.notifications)
+        layout.addWidget(panel, 1)
+        view = QPushButton("Open the full history →")
+        view.setObjectName("link")
+        view.clicked.connect(
+            lambda: (popup.close(), self.navigate_to("notifications"))
+        )
+        layout.addWidget(view)
+        popup.adjustSize()
+        anchor = self.bell.mapToGlobal(self.bell.rect().bottomLeft())
+        popup.move(anchor.x() - max(0, popup.width() - self.bell.width()), anchor.y() + 6)
+        popup.setMaximumHeight(min(560, self.height() - 90))
+        popup.show()
+        self._notification_popup = popup
 
     # ------------------------------------------------------------ menus
     def _build_menus(self) -> None:
@@ -272,7 +336,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction(exit_action)
 
         nav_menu = self.menuBar().addMenu("&Workflow")
-        for i, key in enumerate(PAGE_ORDER):
+        for i, key in enumerate(getattr(self, "page_order", PAGE_ORDER)):
             action = QAction(PAGE_TITLES[key], self)
             if i < 9:  # Ctrl+1 … Ctrl+9 (no Ctrl+10 keys exist)
                 action.setShortcut(QKeySequence(f"Ctrl+{i + 1}"))

@@ -18,7 +18,9 @@ mkdir -p "$STAGE/DEBIAN" \
          "$STAGE/usr/bin" \
          "$STAGE/usr/share/applications" \
          "$STAGE/usr/share/icons/hicolor/48x48/apps" \
-         "$STAGE/usr/share/icons/hicolor/256x256/apps"
+         "$STAGE/usr/share/icons/hicolor/128x128/apps" \
+         "$STAGE/usr/share/icons/hicolor/256x256/apps" \
+         "$STAGE/usr/share/icons/hicolor/512x512/apps"
 
 # Payload
 cp -a "$BUNDLE/." "$STAGE/usr/lib/$PKG/"
@@ -28,7 +30,9 @@ ln -s "/usr/lib/$PKG/openfoam-gui" "$STAGE/usr/bin/$PKG"
 # Desktop integration
 cp packaging/openfoam-gui.desktop "$STAGE/usr/share/applications/$PKG.desktop"
 cp packaging/assets/openfoam-gui-48.png  "$STAGE/usr/share/icons/hicolor/48x48/apps/$PKG.png"
+cp packaging/assets/openfoam-gui-128.png "$STAGE/usr/share/icons/hicolor/128x128/apps/$PKG.png"
 cp packaging/assets/openfoam-gui-256.png "$STAGE/usr/share/icons/hicolor/256x256/apps/$PKG.png"
+cp packaging/assets/openfoam-gui-512.png "$STAGE/usr/share/icons/hicolor/512x512/apps/$PKG.png"
 
 # First-launch provisioning: the GUI installs the official openfoam14 package
 # after dpkg releases its package-manager locks (apt must not run from postinst).

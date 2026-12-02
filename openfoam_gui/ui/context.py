@@ -56,6 +56,14 @@ class AppContext:
         self.bridge = JobBridge()
         self.bridge.finished.connect(self._on_bridge_finished)
 
+        # Notification centre: persisted history + a single publish point. Every
+        # feature that reports an outcome (provisioning, runs, WSL repair,
+        # imports) goes through this, so nothing can silently "succeed".
+        from openfoam_gui.core.notifications import NotificationCenter, history_path
+
+        self.notifications = NotificationCenter(history_path())
+        self.notifications.load()
+
         self.detection: DetectionReport | None = None
         self.selected_distro: str | None = None  # Windows: chosen WSL distro
         self.mesh_quality: MeshQuality | None = None
@@ -69,6 +77,16 @@ class AppContext:
         self._jobs: dict[str, StreamingJob] = {}
         self._job_counter = 0
         self._cases_cache: list[Path] | None = None
+
+    # -------------------------------------------------------- notifications
+    def notify(self, title: str, body: str = "", level: str = "info",
+               source: str = "", action_label: str = "",
+               action=None, collapse: bool = True):
+        """Publish a user-facing event. See core.notifications for the rules."""
+        return self.notifications.notify(
+            title, body=body, level=level, source=source,
+            action_label=action_label, action=action, collapse=collapse,
+        )
 
     # ------------------------------------------------------------ settings
     def save_settings(self) -> None:

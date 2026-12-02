@@ -226,3 +226,26 @@ def test_wrap_row_wraps_instead_of_clipping():
     # No child may exceed the row's own width (that would be clipping).
     for btn in row.findChildren(QPushButton):
         assert btn.geometry().right() <= row.width() + 2
+
+
+def test_nav_buttons_are_tall_enough_for_their_text():
+    """Regression: QSS padding is not part of sizeHint(), so nav rows were
+    allocated Qt's 24px default and the padding clipped every label in half."""
+    from openfoam_gui.ui.widgets.step_nav import StepNav
+
+    nav = StepNav()
+    nav.resize(238, 900)
+    nav.show()
+    for _ in range(3):
+        _app.processEvents()
+    try:
+        for key, button in nav._buttons.items():
+            metrics = button.fontMetrics()
+            # 2 x 11px QSS padding (plus border) must fit inside the height.
+            assert button.height() >= metrics.height() + 20, (
+                f"nav item {key!r} is {button.height()}px tall for a "
+                f"{metrics.height()}px font — text would be clipped"
+            )
+    finally:
+        nav.close()
+        nav.deleteLater()
