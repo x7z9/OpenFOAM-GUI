@@ -6,6 +6,7 @@ Includes a real stdio subprocess session to prove the framing end to end.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -132,12 +133,14 @@ class TestStdioSession:
                             {"name": "workspace_info", "arguments": {}}, msg_id=3)),
             "this is not json",
         ]
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(REPO_ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         proc = subprocess.run(
             [sys.executable, "-m", "openfoam_gui.mcp_server",
              "--workspace", str(workspace), "--read-only"],
             input="\n".join(request_lines) + "\n",
             capture_output=True, text=True, timeout=60, cwd=REPO_ROOT,
-            env={"PYTHONPATH": str(REPO_ROOT), "PATH": "/usr/bin:/bin"},
+            env=env,
         )
         responses = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
         by_id = {r.get("id"): r for r in responses if "id" in r}
