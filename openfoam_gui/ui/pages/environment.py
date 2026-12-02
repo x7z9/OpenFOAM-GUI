@@ -73,7 +73,11 @@ class EnvironmentPage(QWidget):
         host_form.addWidget(self.host_value)
         host_form.addSpacing(10)
         host_form.addWidget(target_caption)
-        host_form.addWidget(self.target_combo, 1)
+        # No stretch factor here: inside a vertical form layout a stretch makes
+        # the combo expand into the space of the buttons below it, which
+        # overlapped (observed with the Windows style) whenever the card had
+        # spare height. It should size to its own hint like every other row.
+        host_form.addWidget(self.target_combo)
         if ctx.is_windows_host():
             host_form.addWidget(refresh_btn)
         host_card.add_layout(host_form)
