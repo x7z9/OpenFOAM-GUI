@@ -269,7 +269,7 @@ jobs:
             | timeout 60 ./dist/openfoam-gui/openfoam-gui --mcp --mcp-read-only --mcp-workspace "$RUNNER_TEMP")
           echo "$OUT"
           grep -q '"serverInfo"' <<< "$OUT" || { echo "::error::frozen --mcp initialize did not return serverInfo"; exit 1; }
-          grep -q '"result":{}' <<< "$OUT" || { echo "::error::frozen --mcp ping did not return an empty result"; exit 1; }
+          grep -qE '"result": ?\{\}' <<< "$OUT" || { echo "::error::frozen --mcp ping did not return an empty result"; exit 1; }
       - name: Assemble portable tarball
         shell: bash
         run: |
