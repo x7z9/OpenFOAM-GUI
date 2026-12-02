@@ -216,7 +216,16 @@ Four new sidebar pages under a TOOLS section; the 8-step workflow is unchanged.
   segments, no control chars, no reserved device names, no symlinks; ≤500 files,
   ≤64 MB uncompressed), never clobber an existing folder, keep the `All*` exec bit,
   and become the current case — flowing into Validate → Run via `ctx.set_case`.
-- **AI Lab** (`ui/pages/ai.py`, `core/ai.py`): opt-in chat. The out-of-the-box
+- **Workflow tools** (`core/tools.py`): the shared, Qt-free registry behind every AI surface — JSON-Schema'd
+  tool definitions wrapping detection, case generation, validation, mesh/log parsing, solver execution
+  (allowlisted Foundation v14 binaries, argv-based, confined to the case, timeout-capped) and reporting.
+  Action tools are gated; file access is confined to the workspace/case.
+- **MCP server** (`mcp_server.py`): newline-delimited JSON-RPC 2.0 over stdio, stdlib-only. Exposed as
+  `openfoam-gui-mcp` (pip) and `openfoam-gui --mcp` (frozen builds). Read-only mode via `--read-only`.
+  Does not touch the Qt layer — safe for headless/agent use.
+- **AI Lab** (`ui/pages/ai.py`, `core/ai.py`): opt-in chat. In tool mode (`chat_with_tools`) the model may
+  call the same workflow tools through a provider-native tool loop (OpenAI/Azure `tools`, Anthropic
+  `tool_use`), bounded to a few rounds; action tools require a separate explicit consent, session-only. The out-of-the-box
   default on a fresh install is **Ollama** (local, free, no key): the **⚡ Quick
   Connect** button finds a local `ollama` binary, starts `ollama serve` on
   127.0.0.1:11434, `ollama pull`s `llama3.2` once (~2 GB) when missing, verifies

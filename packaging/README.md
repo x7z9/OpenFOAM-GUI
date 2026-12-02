@@ -38,6 +38,9 @@ What the two smoke commands prove and what they do not:
 - `app_entry.py` — PyInstaller entry (`openfoam_gui.app:main`).
 - `openfoam-gui.spec` — one-dir spec (Linux + Windows). Build from repo root:
   `pyinstaller packaging/openfoam-gui.spec --noconfirm`.
+- Frozen builds also serve the **MCP server** in-process: `openfoam-gui --mcp [--mcp-workspace DIR]
+  [--mcp-read-only]` (point any MCP client at the frozen exe with those args — see docs/MCP.md).
+  The `openfoam-gui-mcp` script is installed by pip builds.
 - All frozen artifacts (and the wheel) embed the offline Masterclass **Case Generator**
   static export at `openfoam_gui/web/masterclass` — no network is used to serve it.
 - `openfoam-gui-onefile.spec` — portable single-file exe (Windows). Same Analysis as

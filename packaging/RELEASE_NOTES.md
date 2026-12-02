@@ -1,3 +1,49 @@
+## OpenFOAM GUI v1.7.0 — the whole workflow, controllable by AI (AI tool use + MCP server)
+
+**AI integration now reaches every part of the workflow.** Until now the AI Lab was a chat box with an
+optional pasted case summary; this release turns the assistant into an operator of the app itself.
+
+### MCP server — `openfoam-gui-mcp`
+- New Model Context Protocol (stdio, newline-delimited JSON-RPC 2.0, stdlib-only) server:
+  `openfoam-gui-mcp` after pip install, `python -m openfoam_gui.mcp_server`, or
+  **`openfoam-gui --mcp`** on frozen builds (also `--mcp-workspace DIR`, `--mcp-read-only`).
+- Serves the complete workflow as MCP tools: `workspace_info`, `host_info`, `detect_environment`,
+  `tool_check`, `get_case_config`, `list_case_files`, `read_case_file`, `validate_case`,
+  `check_mesh_quality`, `analyze_case_log` (read-only) plus action tools `generate_case`,
+  `import_case_zip`, `run_openfoam`, `write_case_file`, `export_case_report`.
+- Safety model: no sockets (stdio only); cases referenced **by name**, resolved inside the workspace;
+  reads/writes confined to the case directory; `run_openfoam` executes an allowlist of Foundation v14
+  binaries, argv-based, timeout-capped, logs to `<case>/logs/log.<tool>`; `write_case_file` keeps
+  timestamped backups and refuses to overwrite without `overwrite: true`; `--read-only` hides *and*
+  refuses action tools. `initialize`, `ping`, `tools/list`, `tools/call`, `prompts/list`,
+  `prompts/get` (`validate-case`, `diagnose-solver-log`), empty `resources/list`.
+- Client configs for Claude Desktop / Claude Code / Cursor / VS Code: [docs/MCP.md](../docs/MCP.md).
+
+### AI Lab — tool use (opt-in, session-only)
+- New checkboxes: **“Let the assistant use the app’s workflow tools”** (read-only tools: workspace,
+  validation, mesh and solver-log analysis, reports) and, separately, **“Allow action tools too”**
+  (generate/import/edit cases, run OpenFOAM). Both off by default; action consent resets on restart.
+- The assistant runs a provider-native tool loop (OpenAI/Azure `tools` + `role:"tool"`; Anthropic
+  `tool_use`/`tool_result`), bounded to 6 rounds, with every call and a result preview shown in the
+  transcript. Tool calls run in the local worker thread — never on the GUI thread.
+- Errors are fed back to the model instead of aborting the conversation; malformed model tool
+  arguments are reported as tool errors.
+
+### Also in this release
+- `openfoam-gui --smoke-ui` now walks **all** pages via `PAGE_ORDER` (it silently skipped the
+  tool/terminal/reports/predict/AI pages before).
+- Suite grew to `189 passed, 3 skipped` (+33): tool registry schemas/gating/confinement, MCP
+  protocol + a real stdio subprocess round-trip, AI tool-loop round-trips (OpenAI + Anthropic, mocked).
+- Version 1.7.0; docs updated (README, ARCHITECTURE, TESTING, packaging/README, new docs/MCP.md).
+
+### Notes
+- The AI Lab remains the only component that talks to the network; in tool mode the provider receives
+  tool *results* you allow through — review before enabling action tools.
+- Artifacts are **not code-signed** (see the warnings in this document for v1.3.0–v1.5.0). Verify with
+  `SHA256SUMS.txt` / `Get-FileHash`; `openfoam-gui --version` prints `1.7.0`.
+
+---
+
 ## OpenFOAM GUI v1.6.0 — bundled Case Generator (OpenFOAM Research Masterclass)
 
 **New TOOLS section: "Case Generator" — the OpenFOAM Research Masterclass web app, bundled in the installer and served offline from 127.0.0.1.**

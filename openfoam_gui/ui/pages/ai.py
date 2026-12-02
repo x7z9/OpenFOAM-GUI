@@ -14,7 +14,9 @@ Privacy contract (also surfaced in the UI):
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
@@ -32,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from openfoam_gui.core import ai
+from openfoam_gui.core import ai, tools
 from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 
 _PRESETS = [
@@ -71,7 +73,8 @@ class AILabPage(QWidget):
 
         self.privacy_banner = Banner(
             "Privacy: only this page touches the network. Key stored in <config-dir>/ai_secrets.json (0600). "
-            "Case context is attached only if you tick the box.",
+            "Case context is attached only if you tick the box. Workflow tools are OFF by default; they run "
+            "on this machine, and action tools (writes/runs) need the separate 'Allow actions' tick.",
             "info",
         )
         layout.addWidget(self.privacy_banner)
@@ -118,6 +121,19 @@ class AILabPage(QWidget):
                                          "(detection verdict, current case, latest residuals — "
                                          "sent to the provider)")
         form.addRow(self.include_context)
+        self.allow_tools = QCheckBox("Let the assistant use the app's workflow tools "
+                                     "(workspace, validation, mesh and solver-log analysis, reports)")
+        self.allow_tools.setToolTip(
+            "Read-only tool calls happen in the local worker thread; nothing is uploaded. "
+            "The assistant still only talks to the provider you configured.")
+        self.allow_tools.toggled.connect(self._on_tools_toggled)
+        form.addRow(self.allow_tools)
+        self.allow_actions = QCheckBox("Allow action tools too — generate/import/edit cases, run OpenFOAM")
+        self.allow_actions.setEnabled(False)
+        self.allow_actions.setToolTip(
+            "Action tools write into the workspace and execute allowlisted OpenFOAM Foundation v14 "
+            "binaries (blockMesh, checkMesh, foamRun…). Session-only; resets on restart.")
+        form.addRow(self.allow_actions)
         config_card.add_layout(form)
 
         buttons = QHBoxLayout()
@@ -215,6 +231,11 @@ class AILabPage(QWidget):
         self.key_edit.setText("")  # never echo the stored key back
         self._refresh_status()
         self._on_provider_changed()
+
+    def _on_tools_toggled(self, checked: bool):
+        self.allow_actions.setEnabled(bool(checked))
+        if not checked:
+            self.allow_actions.setChecked(False)
 
     def _refresh_status(self):
         cfg = self._ui_config()
@@ -360,7 +381,20 @@ class AILabPage(QWidget):
         self._append("you", text)
         self.input_edit.clear()
         self.error_banner.setVisible(False)
-        self.ctx.bridge.run("ai-send", ai.chat, cfg, list(self._history), text, self._case_context())
+        self._tool_mode = self.allow_tools.isChecked()
+        if self._tool_mode:
+            allow_actions = self.allow_actions.isChecked()
+            tctx = tools.ToolContext(Path(str(self.ctx.settings.workspace)))
+
+            def executor(name, arguments):
+                result = tools.call_tool(tctx, name, arguments, allow_actions=allow_actions)
+                return tools.render_tool_result(result)
+
+            self.ctx.bridge.run("ai-send", ai.chat_with_tools, cfg, list(self._history), text,
+                                self._case_context(),
+                                include_actions=self.allow_actions.isChecked(), executor=executor)
+        else:
+            self.ctx.bridge.run("ai-send", ai.chat, cfg, list(self._history), text, self._case_context())
 
     def _on_bridge_finished(self, job_id: str, result) -> None:
         if job_id == "ai-quickconnect":
@@ -404,10 +438,19 @@ class AILabPage(QWidget):
             # keep the user message visible in the transcript, but out of the history we send
             self._show_error(str(result))
             return
+        calls = []
+        if isinstance(result, tuple) and len(result) == 2:
+            reply, calls = result
+        else:
+            reply = result
+        for call in calls:
+            args_preview = json.dumps(call.get("arguments", {}), ensure_ascii=False)
+            preview = call.get("result_preview", "")
+            self._append("tool", f"{call.get('name')}({args_preview[:160]})\n{preview[:300]}")
         self._history.append(ai.ChatMessage("user", getattr(self, "_pending_user_text", "")))
-        self._history.append(ai.ChatMessage("assistant", result))
+        self._history.append(ai.ChatMessage("assistant", str(reply)))
         self._history = self._history[-ai.MAX_HISTORY_MESSAGES:]
-        self._append("assistant", result)
+        self._append("assistant", reply)
 
     def _clear_chat(self):
         self.transcript.clear()
