@@ -44,6 +44,21 @@ def test_stderr_is_captured():
     assert "oops" in result.stderr
 
 
+def test_job_can_send_one_shot_stdin_without_retaining_it():
+    payload = "one-shot-input"
+    options = JobOptions(stdin_text=payload + "\n")
+    job = ProcessJob([PY, "-c", "import sys; print(sys.stdin.read().strip())"], options)
+    job.start()
+    job.wait(timeout=10.0)
+
+    result = job.result()
+    assert result.returncode == 0
+    assert payload in result.stdout
+    assert options.stdin_text is None
+    assert payload not in repr(options)
+    assert payload not in job.display_command
+
+
 def test_cancel_terminates_process():
     lines: list[str] = []
     job = ProcessJob([PY, "-c", "import time; print('ready', flush=True); time.sleep(30)"],

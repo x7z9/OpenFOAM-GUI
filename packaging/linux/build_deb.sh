@@ -30,8 +30,8 @@ cp packaging/openfoam-gui.desktop "$STAGE/usr/share/applications/$PKG.desktop"
 cp packaging/assets/openfoam-gui-48.png  "$STAGE/usr/share/icons/hicolor/48x48/apps/$PKG.png"
 cp packaging/assets/openfoam-gui-256.png "$STAGE/usr/share/icons/hicolor/256x256/apps/$PKG.png"
 
-# First-install provisioning: apt postinst that installs the official
-# openfoam14 package (openfoam.org) unless already present or opted out.
+# First-launch provisioning: the GUI installs the official openfoam14 package
+# after dpkg releases its package-manager locks (apt must not run from postinst).
 cp packaging/linux/postinst "$STAGE/DEBIAN/postinst"
 chmod 0755 "$STAGE/DEBIAN/postinst"
 
@@ -50,12 +50,12 @@ Description: Desktop GUI for the OpenFOAM Foundation v14 CFD suite
  OpenFOAM Foundation v14 cases: case wizard (cavity/duct), BC editor,
  checkMesh quality verdicts, pre-flight validation, live residual plots.
  .
- On install, this package automatically installs the official OpenFOAM
- Foundation v14 package (openfoam14, from https://dl.openfoam.org/ubuntu)
- via its postinst unless one is already present at /opt/openfoam14, or
- opted out via /etc/default/openfoam-gui (AUTO_INSTALL_OPENFOAM=0).
- OpenFOAM is NOT redistributed inside this package. If the machine is
- offline at install time, the app retries automatically on first start.
+ On first app launch, OpenFOAM GUI automatically provisions and verifies the
+ official OpenFOAM Foundation v14 package (openfoam14, from
+ https://dl.openfoam.org/ubuntu) after the package manager has released its
+ locks. OpenFOAM is NOT redistributed inside this package. Internet access and
+ administrator authorization may be required. Disable with
+ /etc/default/openfoam-gui (AUTO_INSTALL_OPENFOAM=0).
 CONTROL
 
 mkdir -p dist

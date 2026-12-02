@@ -1,3 +1,15 @@
+## OpenFOAM GUI v1.7.2 — automatic, verified OpenFOAM Foundation v14 provisioning
+
+- Linux first launch now automatically installs the official Foundation `openfoam14` package when missing. On desktop Linux it uses the system authorization prompt (`pkexec`) or, if unavailable, asks once for the sudo password through a masked dialog; the password is sent through a one-shot stdin pipe and is not stored or logged.
+- A Linux `.deb` post-install hook no longer launches nested `apt-get` while `dpkg` owns package locks. Provisioning runs at first app launch, after package installation has completed; the app automatically retries after authentication, then performs a fresh version/tool verification.
+- The green ready state requires `WM_PROJECT_VERSION=14` and all essential workflow tools (`blockMesh`, `checkMesh`, `foamRun`, `decomposePar`, `reconstructPar`). A directory or package name alone never counts as verification.
+- Offscreen UI screenshots now probe the real runner runtime; the screenshot workflow provisions v14 using the same official provisioning script before capture.
+- Linux provisioning output is shown in the Environment page and saved in the user's app configuration directory. The app respects `/etc/default/openfoam-gui` opt-out without evaluating it as shell code.
+
+Network access to the official Foundation repository and system administrator authorization are unavoidable requirements for automatic installation. A user without network access or permission to install system packages cannot be made to install OpenFOAM silently; failures remain visible and are not labeled verified.
+
+---
+
 ## OpenFOAM GUI v1.7.1 — CI verification of the frozen `--mcp` path
 
 **CI-only release-preparation update; no end-user feature changes.** The release workflow verifies real frozen and installed artifacts before publication:

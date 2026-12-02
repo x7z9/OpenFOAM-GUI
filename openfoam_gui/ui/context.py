@@ -95,7 +95,11 @@ class AppContext:
         return self.shell_target().to_target()
 
     def environment_ready(self) -> bool:
-        return bool(self.detection and self.detection.v14_ok)
+        return bool(
+            self.detection
+            and self.detection.v14_ok
+            and not self.detection.missing_tools
+        )
 
     # --------------------------------------------------------------- jobs
     def start_job(
@@ -106,6 +110,7 @@ class AppContext:
         cwd: str | None = None,
         timeout_s: float | None = None,
         log_file: str | None = None,
+        stdin_text: str | None = None,
     ) -> str:
         self._job_counter += 1
         job_id = f"job{self._job_counter}"
@@ -132,7 +137,7 @@ class AppContext:
                     self.handle.close()
 
         self.signals.job_started.emit(job_id, description)
-        options = JobOptions(timeout_s=timeout_s, cwd=cwd)
+        options = JobOptions(timeout_s=timeout_s, cwd=cwd, stdin_text=stdin_text)
         job.start(argv, options)
         if log_file:
             # tees are appended by _on_job_line via _log_taps

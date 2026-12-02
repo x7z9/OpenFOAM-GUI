@@ -8,9 +8,9 @@ step. Ground rules:
   repository (https://dl.openfoam.org/ubuntu) is ever installed. No other
   repository, version or vendor is substituted, and nothing is downloaded
   from anywhere else.
-* Elevation is never faked: Linux uses ``pkexec`` (graphical password prompt)
-  when available, else ``sudo -n`` when passwordless sudo works, else the
-  caller is asked to run the printed commands in a terminal. Windows drives
+* Elevation is never faked: Linux uses ``pkexec`` (system authorization prompt),
+  passwordless ``sudo -n``, or an in-app password prompt piped once to ``sudo -S``.
+  No password is logged or persisted. Windows drives
   WSL2 via ``wsl.exe -d <distro> -u root`` which needs no password at all.
 * Failures are reported verbatim; nothing claims success before detection
   (WM_PROJECT_VERSION == 14) confirms it.
@@ -21,11 +21,32 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from openfoam_gui.core.openfoam import TargetEnvironment, official_install_steps
 
 ENV_DISABLE_AUTO_PROVISION = "OPENFOAM_GUI_DISABLE_AUTO_PROVISION"
+SYSTEM_DEFAULTS_FILE = Path("/etc/default/openfoam-gui")
+
+
+def _system_auto_provision_disabled() -> bool:
+    """Honor the administrator-managed Debian/Ubuntu opt-out without sourcing shell code."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        text = SYSTEM_DEFAULTS_FILE.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    for line in text.splitlines():
+        statement = line.split("#", 1)[0].strip()
+        if "=" not in statement:
+            continue
+        key, value = statement.split("=", 1)
+        if key.strip() == "AUTO_INSTALL_OPENFOAM" and value.strip().strip("'\" ") == "0":
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -39,7 +60,10 @@ class ProvisionPlan:
 
 
 def auto_provision_disabled() -> bool:
-    return os.environ.get(ENV_DISABLE_AUTO_PROVISION, "").strip().lower() in {"1", "true", "yes", "on"}
+    return (
+        os.environ.get(ENV_DISABLE_AUTO_PROVISION, "").strip().lower() in {"1", "true", "yes", "on"}
+        or _system_auto_provision_disabled()
+    )
 
 
 def provision_script() -> str:
@@ -70,10 +94,15 @@ for f in $SRCGLOB/*dl_openfoam_org*list $SRCGLOB/*dl_openfoam_org*.sources; do
   [ -f "$f" ] || continue
   sed -i -E 's/^deb[[:space:]]+http/deb [arch=amd64] http/' "$f" || true
 done
+APT_OPTIONS="-o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
 echo '==> apt-get update'
-apt-get update
-echo '==> Installing package openfoam14'
-apt-get install -y openfoam14
+apt-get $APT_OPTIONS update
+echo '==> Installing or repairing package openfoam14'
+if dpkg-query -W -f='${{Status}}' openfoam14 2>/dev/null | grep -qx 'install ok installed'; then
+  apt-get $APT_OPTIONS install --reinstall -y openfoam14
+else
+  apt-get $APT_OPTIONS install -y openfoam14
+fi
 echo '==> OpenFOAM Foundation v14 installation finished'
 """
 
@@ -81,6 +110,13 @@ echo '==> OpenFOAM Foundation v14 installation finished'
 def _linux_plan() -> ProvisionPlan:
     bash = shutil.which("bash") or "/bin/bash"
     script = provision_script()
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return ProvisionPlan(
+            supported=True,
+            reason="The application already has administrator privileges.",
+            argv=[bash, "-c", script],
+            elevation="root",
+        )
     pkexec = shutil.which("pkexec")
     if pkexec:
         return ProvisionPlan(
@@ -96,11 +132,21 @@ def _linux_plan() -> ProvisionPlan:
             argv=["sudo", "-n", bash, "-c", script],
             elevation="sudo-n",
         )
+    sudo = shutil.which("sudo")
+    if sudo:
+        return ProvisionPlan(
+            supported=True,
+            reason="sudo is available; the app will request your administrator password once. "
+            "The password is piped directly to sudo and is not saved or logged.",
+            argv=[sudo, "-S", "-p", "", bash, "-c", script],
+            elevation="sudo-prompt",
+        )
     return ProvisionPlan(
         supported=False,
-        reason="No non-interactive elevation route: pkexec is not installed and "
-        "sudo requires a password. Run the commands shown in the Install card "
-        "inside a terminal, then click 'Detect OpenFOAM 14'.",
+        reason="Automatic installation requires administrator authorization, but neither pkexec "
+        "nor sudo is available in this Linux environment. Use a Linux desktop/session with a "
+        "system authorization agent or sign in with an administrator-authorized account; the "
+        "application cannot bypass the operating system's permission checks.",
         elevation="none",
     )
 
@@ -148,10 +194,14 @@ def _wsl_plan(distro: str | None) -> ProvisionPlan:
 
 def provision_plan(target: TargetEnvironment) -> ProvisionPlan:
     """Decide whether automatic provisioning can run, and how."""
-    if auto_provision_disabled():
+    if os.environ.get(ENV_DISABLE_AUTO_PROVISION, "").strip().lower() in {"1", "true", "yes", "on"}:
+        reason = f"Automatic provisioning is disabled via {ENV_DISABLE_AUTO_PROVISION}."
+        return ProvisionPlan(supported=False, reason=reason, elevation="none")
+    if _system_auto_provision_disabled():
         return ProvisionPlan(
             supported=False,
-            reason=f"Automatic provisioning is disabled via {ENV_DISABLE_AUTO_PROVISION}.",
+            reason="Automatic provisioning is disabled by the administrator in "
+            "/etc/default/openfoam-gui (AUTO_INSTALL_OPENFOAM=0).",
             elevation="none",
         )
     if target.kind == "wsl":

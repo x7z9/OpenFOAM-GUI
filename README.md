@@ -24,26 +24,19 @@ through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and config
 (usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
 run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
-- `OpenFOAM-GUI-1.7.1-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.7.1-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.7.2-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.7.2-windows-x64.exe` — single-file portable, no install
   (v1.5.1+; the portable `.exe` shipped in v1.3.0–v1.5.0 was broken and is
   superseded — use the MSI or the zip for those versions)
-- `OpenFOAM-GUI-1.7.1-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.7.2-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
-**Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is installed **automatically**.
-The `.deb` postinst adds the official Foundation repository
-(<https://dl.openfoam.org/ubuntu>) and installs the `openfoam14` package at install time.
-If the machine is offline then, or you use the portable tarball, the application repeats the
-same step on first start (a system password prompt appears via `pkexec`). Either way, it is
-finished for you — no manual install. Opt out with `AUTO_INSTALL_OPENFOAM=0` in
-`/etc/default/openfoam-gui`, or toggle it off in **Settings → Automatically install OpenFOAM
-Foundation v14**. OpenFOAM is not redistributed inside this package.
+**Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is provisioned automatically from the official Foundation repository; you do not download or install OpenFOAM manually. On first app launch, the `.deb` and portable builds detect a missing runtime and install it after the package-manager transaction has finished. The app then verifies `WM_PROJECT_VERSION=14` and the core solver tools. The system may request administrator authorization (`pkexec`, or a one-time masked sudo password prompt). Network access and administrator approval are required because OpenFOAM is a system package; the password is not saved or logged. A successful setup is shown as **Foundation v14 verified** only after a fresh real probe passes. The automatic install can be explicitly disabled in **Settings → Automatically install OpenFOAM Foundation v14** or `/etc/default/openfoam-gui` (`AUTO_INSTALL_OPENFOAM=0`).
 
-- `sudo dpkg -i openfoam-gui_1.7.1_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.7.1-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.7.2_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.7.2-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
-Full log of the automatic install: `/var/log/openfoam-gui-provision.log`.
+The first-run install progress is shown in the Environment page and saved to the app configuration directory as `provision.log` (Linux default: `~/.config/openfoam-gui/provision.log`).
 
 `SHA256SUMS.txt` covers every asset. Binaries are unsigned — Windows SmartScreen will
 warn on first launch (More info → Run anyway).
@@ -86,17 +79,13 @@ open-source project via the SignPath Foundation). To verify what you
 downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
 `SHA256SUMS.txt`.
 
+*Environment screenshot: captured on a clean Ubuntu runner after automatic installation of the official Foundation package and a real v14/tool verification. This reflects the verified post-install state, not the initial first-run check.*
+
 ![Environment page](docs/screenshots/01-environment.png)
 
 ## Features
 
-- **Environment & Runtime** — detects `/opt/openfoam14/etc/bashrc` (and auto-installs the
-  official `openfoam14` package on first start when missing), sources it,
-  and requires `WM_PROJECT_VERSION == 14`. All probes shown verbatim
-  (`foamVersion`, tool resolution via `command -v`, OS release, core count).
-  Shows the exact official install commands; installs **only** with your
-  approval (`sudo -n`), never silently. ([14-ubuntu](https://openfoam.org/download/14-ubuntu/),
-  [Windows/WSL2](https://openfoam.org/download/windows/))
+- **Environment & Runtime** — verifies `/opt/openfoam14/etc/bashrc`, `WM_PROJECT_VERSION == 14`, and the core solver tools. Missing OpenFOAM is downloaded and installed automatically from the official Foundation repository after system authorization; the GUI never asks you to copy installation commands. It reports **verified** only after the real version/tool probe succeeds. ([14-ubuntu](https://openfoam.org/download/14-ubuntu/), [Windows/WSL2](https://openfoam.org/download/windows/))
 - **Case Setup** — wizard for 2-D planar cases: lid-driven cavity or
   inlet→outlet duct, SI-unit fluid presets, ν input, laminar or the v14-tested
   RAS models (`kEpsilon`, `realizableKE`, `ShihQuadraticKE`, `LienCubicKE`,
@@ -255,14 +244,13 @@ Windows: <https://openfoam.org/download/windows/> (WSL2 + Ubuntu, then the same 
 
 ## What this application never does
 
-- Never installs anything other than the official OpenFOAM Foundation `openfoam14`
-  package, and never from anywhere but the Foundation's own repository
-  (`https://dl.openfoam.org/ubuntu`). The only automatic install happens on first
-  start when OpenFOAM is missing: the exact commands are shown, logged
-  (`/var/log/openfoam-gui-provision.log`) and can be disabled in Settings or via
-  `/etc/default/openfoam-gui` (`.deb`) or `OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1` (any launch).
-  Administrator approval is requested through the system (`pkexec`/sudo) when elevation is
-  required. Nothing else on your system is modified.
+- Installs only the official OpenFOAM Foundation `openfoam14` package from
+  `https://dl.openfoam.org/ubuntu`. Missing runtime setup runs automatically on first app
+  launch, after any `.deb` transaction has released its package-manager locks. Administrator
+  authorization is required when elevation is needed (`pkexec` or a one-time sudo password
+  prompt); credentials are neither saved nor logged. Provisioning output is saved in the
+  user's app configuration directory and can be explicitly disabled in Settings or through
+  the documented provisioning opt-outs. A failed install is never reported as verified.
 - Never runs a solver or mesher you did not ask for.
 - Never fabricates solver output, residual curves, progress or compatibility.
   If a probe fails, the UI says so and shows why.

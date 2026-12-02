@@ -17,6 +17,9 @@ from openfoam_gui.core.settings import Settings, SettingsStore
 def _enable_auto_provision(monkeypatch):
     # conftest sets this to protect developer machines — clear it so plan logic is tested.
     monkeypatch.delenv(provision.ENV_DISABLE_AUTO_PROVISION, raising=False)
+    # Provision-plan tests model a regular desktop-user session, even under root CI.
+    if hasattr(os, "geteuid"):
+        monkeypatch.setattr(os, "geteuid", lambda: 1000)
 
 
 # ------------------------------------------------------------ provision_script
@@ -25,7 +28,7 @@ def test_provision_script_is_official_and_self_contained():
     # Exactly the Foundation's repository and signing key, nothing else.
     assert "https://dl.openfoam.org/gpg.key" in script
     assert "http://dl.openfoam.org/ubuntu main dev" in script
-    assert "apt-get install -y openfoam14" in script
+    assert "install -y openfoam14" in script
     # No other package sources or mirrors are ever added.
     for forbidden in ("openfoam.com", "deb [arch=amd64] http://archive.ubuntu.com", "ppa:", "snap"):
         assert forbidden not in script
@@ -59,12 +62,24 @@ def test_linux_plan_falls_back_to_passwordless_sudo(monkeypatch):
     assert plan.argv is not None and plan.argv[:3] == ["sudo", "-n", "/bin/bash"]
 
 
+def test_linux_plan_uses_password_prompt_when_sudo_needs_auth(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name: {
+        "bash": "/bin/bash", "sudo": "/usr/bin/sudo",
+    }.get(name))
+    monkeypatch.setattr(provision, "_sudo_noninteractive", lambda: False)
+    plan = provision.provision_plan(TargetEnvironment("linux"))
+    assert plan.supported and plan.elevation == "sudo-prompt"
+    assert plan.argv is not None
+    assert plan.argv[:4] == ["/usr/bin/sudo", "-S", "-p", ""]
+    assert "openfoam14" in plan.argv[-1]
+
+
 def test_linux_plan_honest_when_no_elevation_route(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name: {"bash": "/bin/bash"}.get(name))
     monkeypatch.setattr(provision, "_sudo_noninteractive", lambda: False)
     plan = provision.provision_plan(TargetEnvironment("linux"))
     assert not plan.supported and plan.argv is None
-    assert "pkexec" in plan.reason and "sudo" in plan.reason
+    assert "administrator authorization" in plan.reason
 
 
 # -------------------------------------------------------------------- wsl plan
@@ -103,6 +118,15 @@ def test_auto_provision_disabled_via_env(monkeypatch):
     assert not provision.auto_provision_disabled()
 
 
+def test_auto_provision_honors_system_opt_out_without_sourcing_shell(monkeypatch, tmp_path):
+    monkeypatch.setattr(provision.sys, "platform", "linux")
+    defaults = tmp_path / "openfoam-gui"
+    defaults.write_text("# admin setting\nAUTO_INSTALL_OPENFOAM='0'\n", encoding="utf-8")
+    monkeypatch.setattr(provision, "SYSTEM_DEFAULTS_FILE", defaults)
+
+    assert provision.auto_provision_disabled()
+
+
 def test_settings_default_enables_auto_provision_and_roundtrips(tmp_path):
     s = Settings()
     assert s.auto_provision_openfoam is True
@@ -114,7 +138,7 @@ def test_settings_default_enables_auto_provision_and_roundtrips(tmp_path):
 
 
 # --------------------------------------------------------------- packaging
-def test_deb_ships_postinst_that_installs_official_package():
+def test_deb_postinst_defers_provisioning_until_package_manager_is_idle():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     postinst = os.path.join(root, "packaging", "linux", "postinst")
     build = os.path.join(root, "packaging", "linux", "build_deb.sh")
@@ -122,11 +146,10 @@ def test_deb_ships_postinst_that_installs_official_package():
     assert os.access(postinst, os.X_OK)
     with open(postinst, encoding="utf-8") as fh:
         body = fh.read()
-    assert "http://dl.openfoam.org/ubuntu main dev" in body
-    assert "apt-get install -y openfoam14" in body
-    assert "/opt/openfoam14/etc/bashrc" in body  # idempotent skip
-    assert "AUTO_INSTALL_OPENFOAM" in body       # opt-out honored
-    assert "exit 0" in body                       # never breaks dpkg
+    assert "AUTO_INSTALL_OPENFOAM" in body       # explicit opt-out honored
+    assert "\napt-get " not in body               # never nest apt inside dpkg postinst
+    assert "WM_PROJECT_VERSION" in body          # if installed, verify actual v14 runtime
+    assert "first launched" in body               # first-run auto-provision contract
     with open(build, encoding="utf-8") as fh:
         assert fh.read().count("DEBIAN/postinst") >= 2
 
