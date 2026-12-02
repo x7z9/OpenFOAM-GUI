@@ -157,15 +157,17 @@ class StepNav(QFrame):
         self._buttons[key] = button
 
     def set_host_caption_visible(self, visible: bool) -> None:
-        self._host_caption.setVisible(bool(visible) and bool(
-            self._host_layout.count()))
+        """Show the caption only when a host page exists and layout is wide."""
+        self._host_caption.setVisible(
+            bool(visible) and not self._compact and bool(self._host_layout.count())
+        )
 
     def add_host_page(self, key: str, title: str) -> None:
         """Expose a page that only exists on this host (e.g. Windows setup)."""
         if key in self._buttons:
             return
-        self._host_caption.setVisible(True)
         self._add_tool(self._host_layout, key, title)
+        self._host_caption.setVisible(not self._compact)
 
     def remove_host_page(self, key: str) -> None:
         button = self._buttons.pop(key, None)

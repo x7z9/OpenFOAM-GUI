@@ -158,7 +158,6 @@ class MainWindow(QMainWindow):
         if "windows" in self.pages:
             self.page_order.insert(self.page_order.index("notifications") + 1, "windows")
             self.nav.add_host_page("windows", HOST_PAGES["windows"][0])
-            self.nav.set_host_caption_visible(True)
         for key in self.page_order:
             host = PageScrollArea(self.pages[key], self.stack)
             host.viewport().installEventFilter(host)
