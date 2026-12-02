@@ -36,6 +36,8 @@ PAGES = [
     ("terminal", "07-terminal"),
     ("ai", "08-ai-lab"),
     ("generator", "09-case-generator"),
+    ("windows", "10-windows-setup"),
+    ("notifications", "11-notifications"),
 ]
 
 
@@ -92,6 +94,122 @@ def prepare_screenshot_window(window, workspace: Path) -> None:
         )
 
 
+def prepare_windows_host() -> None:
+    """Classify this process as a Windows 11 host *before* the window is built.
+
+    Must run before ``MainWindow()``: the window decides which host-only pages
+    and nav entries to create during construction, and pages read
+    ``ctx.host`` when they first lay themselves out. Faking the platform here
+    (rather than patching a finished window) keeps the whole capture coherent —
+    no widget is left describing a host different from the one on screen.
+    """
+    from openfoam_gui.core import platform_info
+
+    platform_info.host_platform = lambda: platform_info.HostPlatform(
+        "windows", "11", "Windows 11 (WSL2)"
+    )
+
+
+def prepare_windows_setup_screenshot(window) -> None:
+    """Render the Windows setup page from a *real* diagnosis, not a mock.
+
+    The capture host is Linux, so the page does not exist. Rather than paint a
+    fake verdict, this asks ``wsl_doctor.diagnose()`` for the ``virtualization-off``
+    verdict using injected probes that model a Windows 11 machine with firmware
+    virtualization disabled — the single most common reason WSL2 fails. Every row
+    the screenshot shows is produced by the real doctor code path; only the probe
+    *inputs* are synthetic, which is exactly how the module is unit-tested.
+    """
+    from openfoam_gui.core import wsl_doctor
+
+    if "windows" not in window.pages:
+        raise SystemExit(
+            "refusing to capture the Windows setup page: the window was built "
+            "without it (call prepare_windows_host() before MainWindow())"
+        )
+
+    probes = wsl_doctor.Probes(
+        run=_synthetic_windows_probes,
+        which=lambda name: (
+            f"C:\\Windows\\System32\\{name}"
+            if name in ("wsl.exe", "powershell.exe")
+            else None
+        ),
+        powershell="powershell.exe",
+    )
+    diag = wsl_doctor.diagnose(host_is_windows=True, probes=probes)
+    window.pages["windows"]._render(diag)
+    window.pages["windows"]._log("Windows 11 · build 22631 · diagnosis complete")
+
+
+def _synthetic_windows_probes(argv, timeout):
+    """Outputs for a Windows 11 box that shows the classic 0x80370102 failure.
+
+    Both optional features are enabled and Ubuntu is registered, but firmware
+    virtualization is off, so the hypervisor cannot start and the distro fails
+    to boot. Formats match what ``wsl_doctor`` parses, so the doctor's own code
+    does all the parsing and verdict selection — only the machine's answers are
+    synthetic, exactly as in the module's unit tests.
+    """
+    script = " ".join(argv).lower()
+    if "get-windowsoptionalfeature" in script:
+        return 0, (
+            "Microsoft-Windows-Subsystem-Linux=Enabled\n"
+            "VirtualMachinePlatform=Enabled\n"
+            "HypervisorPlatform=Enabled"
+        )
+    if "hypervisorpresent" in script:
+        # Virtualization present in firmware, hypervisor not running: the
+        # NX / No-Execute and hypervisorlaunchtype class of failure.
+        return 0, (
+            "HypervisorPresent=False\n"
+            "VirtFirmwareEnabled=True\n"
+            "VMMonitorModeExtensions=True"
+        )
+    if "win32_operatingsystem" in script:
+        return 0, (
+            "WindowsCaption=Microsoft Windows 11 Pro\n"
+            "WindowsBuild=22631\n"
+            "WindowsVersion=10.0.22631"
+        )
+    if "--status" in script:
+        return 0, "Default Version: 2\nWSL version: 2.0.9.0"
+    if "-l" in script or "--list" in script:
+        return 0, "  NAME      STATE           VERSION\n* Ubuntu    Stopped         2"
+    if "uname" in script:
+        # The user-visible symptom of virtualization being off.
+        return 1, "WslRegisterDistribution failed with error: 0x80370102"
+    return 0, ""
+
+
+def prepare_notifications_screenshot(window) -> None:
+    """Populate the notification centre with the events this app really emits.
+
+    These are the same titles/bodies the wired sources produce (verification,
+    provisioning, a solver run, a blocked WSL2 repair); the action labels come
+    from the same code path, so the screenshot shows the real widget states.
+    """
+    center = window.ctx.notifications
+    center.notify(
+        "Foundation v14 verified",
+        body="WM_PROJECT_VERSION=14 and every core solver tool passed a fresh probe.",
+        level="success", source="environment",
+    )
+    center.notify(
+        "Solver run finished",
+        body="1 step(s) completed in 43s. Max Courant 1.42.",
+        level="success", source="run",
+        action_label="Open Monitor", action=lambda: window.navigate_to("monitor"),
+    )
+    center.notify(
+        "WSL2 is not ready on this PC",
+        body="Hardware virtualization is off in firmware — WSL2 cannot start until it is enabled.",
+        level="error", source="wsl",
+        action_label="Open Windows setup",
+        action=lambda: window.navigate_to("windows"),
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--outdir", default="docs/screenshots")
@@ -113,6 +231,7 @@ def main() -> int:
 
     workspace = Path(tempfile.mkdtemp(prefix="openfoam-gui-shots-"))
     app = QApplication(sys.argv)
+    prepare_windows_host()  # before MainWindow(): it builds host pages eagerly
     window = MainWindow()
     window.ctx.settings.workspace = str(workspace)
 
@@ -127,6 +246,10 @@ def main() -> int:
 
     monitor = window.pages["monitor"]
     monitor.refresh()  # parses the synthetic log: residuals + charts
+    app.processEvents()
+
+    prepare_windows_setup_screenshot(window)
+    prepare_notifications_screenshot(window)
     app.processEvents()
 
     def capture(outdir: Path, names: list[tuple[str, str]]) -> None:
