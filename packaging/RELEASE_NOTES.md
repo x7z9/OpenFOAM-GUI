@@ -1,5 +1,9 @@
 ## OpenFOAM GUI v1.7.3 — automatic setup proven on a clean Ubuntu server
 
+Release hardening: the published Linux `.deb` is now checked for the automatic-provisioning
+path itself — `--version` must match the tag, `--help` must expose `--provision`, and
+`--provision` on a host without OpenFOAM must fail honestly instead of claiming success.
+
 - Linux first launch now automatically installs the official Foundation `openfoam14` package when missing. Passwordless `sudo -n` is preferred because it works on headless/remote servers; a desktop session may use the system authorization prompt (`pkexec`) or a one-time masked sudo password dialog whose input is sent through a one-shot stdin pipe and is never stored or logged.
 - The automatic install is now idempotent, bounded and self-verifying: it exits immediately when a verified v14 runtime already exists (safe on every launch), takes a single-installer lock, retries apt at most three times with finite network timeouts, installs only missing prerequisites from Ubuntu's own archive, and exits 0 only after a real `WM_PROJECT_VERSION=14` + core-tool probe. Network failures now explain themselves in user terms instead of surfacing raw apt errors.
 - `openfoam-gui --provision` runs that exact same automatic install and verification headlessly (useful for servers and for reproducible CI proof).

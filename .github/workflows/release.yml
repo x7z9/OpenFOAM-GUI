@@ -339,6 +339,30 @@ jobs:
           echo "$OUT"
           grep -q '"serverInfo"' <<< "$OUT" || { echo "::error::installed --mcp initialize failed"; exit 1; }
           grep -q 'workspace_info' <<< "$OUT" || { echo "::error::installed --mcp tools/list did not advertise tools"; exit 1; }
+      - name: Installed .deb carries the automatic-provisioning path
+        shell: bash
+        run: |
+          # The *shipped* binary (not the source tree) must expose the same
+          # automatic setup users rely on. These are read-only checks; the real
+          # install is exercised end-to-end by the e2e-first-launch CI job.
+          set -e
+          VER="${GITHUB_REF_NAME#v}"
+          openfoam-gui --version | tee "$RUNNER_TEMP/version.log"
+          grep -q "$VER" "$RUNNER_TEMP/version.log" \
+            || { echo "::error::installed binary version does not match tag $VER"; exit 1; }
+          openfoam-gui --help | tee "$RUNNER_TEMP/help.log"
+          grep -q -- '--provision' "$RUNNER_TEMP/help.log" \
+            || { echo "::error::installed binary does not expose --provision"; exit 1; }
+          # --provision must be honest on a host with no OpenFOAM: non-zero and
+          # no false success claim. (Do not run the real install here.)
+          set +e
+          out=$(OPENFOAM_GUI_DISABLE_AUTO_PROVISION=1 openfoam-gui --provision 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          test "$rc" -ne 0 || { echo "::error::--provision claimed success without a runtime"; exit 1; }
+          printf '%s\n' "$out" | grep -qiE 'cannot start|not installed|failed' \
+            || { echo "::error::--provision did not explain the failure"; exit 1; }
       - name: Antivirus scan (ClamAV) of built artifacts
         shell: bash
         run: |
