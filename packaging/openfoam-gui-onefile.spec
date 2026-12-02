@@ -20,7 +20,7 @@ ROOT = os.getcwd()
 HERE = os.path.join(ROOT, "packaging")
 NAME = os.environ.get("OPENFOAM_GUI_ONEFILE_NAME", "OpenFOAM-GUI-windows-x64")
 
-hidden = collect_submodules("matplotlib.backends") + ["numpy"]
+hidden = collect_submodules("matplotlib.backends") + ["numpy", "openfoam_gui.mcp_server"]
 
 a = Analysis(
     [os.path.join(HERE, "app_entry.py")],

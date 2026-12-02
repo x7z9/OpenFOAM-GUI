@@ -10,7 +10,7 @@ from PyInstaller.utils.hooks import collect_submodules
 ROOT = os.getcwd()
 HERE = os.path.join(ROOT, "packaging")
 
-hidden = collect_submodules("matplotlib.backends") + ["numpy"]
+hidden = collect_submodules("matplotlib.backends") + ["numpy", "openfoam_gui.mcp_server"]
 
 a = Analysis(
     [os.path.join(HERE, "app_entry.py")],

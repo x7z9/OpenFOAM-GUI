@@ -24,12 +24,15 @@ check was not run, that is stated explicitly rather than implied.
 
 Manual offscreen flows were executed with `LD_LIBRARY_PATH=<stub-dir> QT_QPA_PLATFORM=offscreen python -` heredocs; the two "manual run" rows above are not part of the automated suite and may drift — promote them into `tests/test_ui_smoke.py` when convenient.
 | Integration: real v14 | `pytest tests/test_integration_openfoam.py` | detection OK; generated cavity meshes, solves, logs parse | **SKIPPED locally** (v14 not installable on this Debian sandbox); **PASSES in CI** (`integration-v14`, Ubuntu 24.04, real `openfoam14`; run 46246564387 on `adb9025`) |
+| Workflow tools | `pytest tests/test_tools.py` | registry schemas, read-only/action gating, case-name & path confinement, generate→validate flow, workspace isolation, run_openfoam allowlist + log capture (faked runner) | PASS locally |
+| MCP server | `pytest tests/test_mcp_server.py` | JSON-RPC initialize/ping/tools list+call/prompts, isError mapping, `--read-only` hiding action tools, and a real stdio subprocess round-trip | PASS locally |
+| AI tool loop | `pytest tests/test_tool_use.py` | OpenAI + Anthropic tool-call round-trips (mocked), error feedback, max-rounds guard | PASS locally |
 | Masterclass bundle | `pytest tests/test_masterclass.py` | bundled export served over a real loopback socket (`/` + `/generator/` → 200); health check fails closed; ZIP round-trip, traversal/absolute/symlink refusal, exec bit, cleanup | PASS locally |
 | Lint | `ruff check openfoam_gui tests` | pycodestyle/pyflakes/isort/bugbear subset | PASS, 0 findings |
 | Packaging | `pip install -e .` + `python -m openfoam_gui --self-check` | editable install, console script, headless check | PASS |
 | CI | `.github/workflows/ci.yml` | lint; unit matrix py3.10–3.12 on Ubuntu (offscreen); windows-unit on windows-latest (offscreen); integration-v14 on Ubuntu 24.04 with real `openfoam14` | **GREEN on this branch** — all 6 jobs pass (PR run 46246564387 on `adb9025`). Note: the Foundation apt CDN (`dl.openfoam.org`) is occasionally flaky — the job uses bounded retries; it once failed at the apt step with exit 100 and passed on re-run |
 
-Latest local run (2026-12-01, v1.6.0 branch): `156 passed, 3 skipped` (UI smoke runs in CI — see below)
+Latest local run (2026-12-02, v1.7.0 branch): `189 passed, 3 skipped` (UI smoke runs in CI — see below)
 (2 skips are the v14 integration tests; the third is the offscreen UI smoke module,
 which needs libGL/EGL/xkbcommon/dbus system libraries that this offline Debian sandbox
 cannot install — the suite runs it for real in CI, which installs those packages. A

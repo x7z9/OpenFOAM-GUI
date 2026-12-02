@@ -23,6 +23,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--smoke-ui", action="store_true",
                         help="Boot the full window, visit every page, print SMOKE_UI OK "
                              "and exit 0 (used by CI to verify frozen builds).")
+    parser.add_argument("--mcp", action="store_true",
+                        help="Run the OpenFOAM GUI MCP (Model Context Protocol) stdio server "
+                             "instead of the GUI — full workflow tools for MCP clients.")
+    parser.add_argument("--mcp-workspace", default=None, metavar="DIR",
+                        help="Workspace root for --mcp (default: $OPENFOAM_GUI_WORKSPACE, "
+                             "else the app default workspace).")
+    parser.add_argument("--mcp-read-only", action="store_true",
+                        help="With --mcp: hide and refuse action tools "
+                             "(generate/import/run/write/report).")
     return parser
 
 
@@ -66,6 +75,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.self_check:
         return run_self_check()
 
+    if args.mcp:
+        from openfoam_gui import mcp_server
+
+        mcp_argv = []
+        if args.mcp_workspace:
+            mcp_argv += ["--workspace", args.mcp_workspace]
+        if args.mcp_read_only:
+            mcp_argv.append("--read-only")
+        return mcp_server.main(mcp_argv)
+
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
@@ -84,8 +103,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.smoke_ui:
         # Exercise every page constructor and layout offscreen, then leave.
-        for key in ("environment", "case", "mesh", "models", "validation",
-                    "run", "monitor", "post", "settings"):
+        from openfoam_gui.ui.main_window import PAGE_ORDER
+
+        for key in PAGE_ORDER:
             window.navigate_to(key)
             app.processEvents()
         app.processEvents()

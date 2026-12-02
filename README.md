@@ -24,11 +24,11 @@ through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and config
 (usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
 run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
-- `OpenFOAM-GUI-1.6.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.6.0-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.7.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.7.0-windows-x64.exe` — single-file portable, no install
   (v1.5.1+; the portable `.exe` shipped in v1.3.0–v1.5.0 was broken and is
   superseded — use the MSI or the zip for those versions)
-- `OpenFOAM-GUI-1.6.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.7.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is installed **automatically**.
 The `.deb` postinst adds the official Foundation repository
@@ -39,8 +39,8 @@ finished for you — no manual install. Opt out with `AUTO_INSTALL_OPENFOAM=0` i
 `/etc/default/openfoam-gui`, or toggle it off in **Settings → Automatically install OpenFOAM
 Foundation v14**. OpenFOAM is not redistributed inside this package.
 
-- `sudo dpkg -i openfoam-gui_1.6.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.6.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.7.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.7.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 Full log of the automatic install: `/var/log/openfoam-gui-provision.log`.
@@ -75,7 +75,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 The warnings mean **the binaries are not code-signed yet** — they are not a virus
 detection. The app itself is clean: no telemetry and no hidden network calls (the only network
-use are the optional AI Lab you must configure yourself and the bundled Case
+use are the optional AI Lab you must configure yourself (tool use is off by default) and the bundled Case
   Generator, which is a fully static, offline site on 127.0.0.1), no `eval`/`exec`, argv-based
 subprocess handling, dependencies limited to PySide6/matplotlib/numpy, and every
 release build is scanned by ClamAV (Linux artifacts) and Microsoft Defender
@@ -171,7 +171,17 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   (safety-checked) and continue straight into Validate → Run. Nothing leaves
   your machine; pick the **foundation-14** profile in the generator for this app's
   OpenFOAM.
-- **AI Lab** — optional CFD chat assistant. **One click, out of the box:**
+- **AI Lab** — optional CFD chat assistant (Quick Connect local Ollama or any OpenAI/Anthropic/Azure API key).
+  New in v1.7.0: **tool use** — tick “Let the assistant use the app’s workflow tools” and the assistant can
+  actually work your case: list/validate cases, read files, parse solver logs and mesh output — and, with the
+  separate **“Allow action tools”** tick, generate/import/edit cases, run OpenFOAM and export the report.
+  Tool use is off by default and session-only. The provider only ever sees the conversation you send it plus
+  the tool results from that session. See [docs/MCP.md](docs/MCP.md).
+- **MCP server** — the whole workflow as [Model Context Protocol](https://modelcontextprotocol.io) tools
+  (`openfoam-gui-mcp`, or `python -m openfoam_gui.mcp_server`, or `openfoam-gui --mcp` on frozen builds).
+  Claude Desktop, Claude Code, Cursor, VS Code or any MCP client can then drive OpenFOAM GUI end-to-end:
+  environment probe → case generation/import → validation → blockMesh/checkMesh/foamRun → log analysis →
+  HTML report. `--read-only` hides all action tools. See [docs/MCP.md](docs/MCP.md). **One click, out of the box:**
   press **⚡ Quick Connect** and the app sets up a free, private, local assistant
   (Ollama, `llama3.2`) — starts the local server, downloads the model once,
   verifies it, and selects it; nothing leaves your machine. Prefer a hosted

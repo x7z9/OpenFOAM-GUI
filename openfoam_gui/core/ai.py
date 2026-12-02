@@ -37,6 +37,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from openfoam_gui.core import settings as _settings
 
@@ -537,3 +538,169 @@ def chat(cfg: AIConfig, history: list[ChatMessage], user_text: str,
     if not text:
         raise RuntimeError("Provider returned an empty reply.")
     return text
+
+
+# ===========================================================================
+# Tool use — the assistant drives the app's workflow tools (opt-in)
+# ===========================================================================
+TOOL_CALL_MAX_ROUNDS = 6
+MAX_TOOL_RESULT_CHARS = 12_000
+
+TOOL_SYSTEM_APPENDIX = """
+
+TOOL USE — you can call the OpenFOAM GUI tools (JSON schemas are provided):
+- Prefer tool calls over asking the user to paste logs or file contents.
+- Never invent tool results: state only what a tool actually returned.
+- If the user asks to create, import, edit or RUN something, use the matching
+  action tool when it is available to you. If it is not available (disabled),
+  tell the user which consent they need to tick.
+- After acting, summarise what you did with the tool outputs as evidence.
+"""
+
+
+def _tool_system_prompt(case_context: str | None) -> str:
+    return SYSTEM_PROMPT + TOOL_SYSTEM_APPENDIX + (("\n\n" + case_context) if case_context else "")
+
+
+def _parse_json_object(raw: Any, where: str) -> dict:
+    if isinstance(raw, dict):
+        return raw
+    try:
+        parsed = json.loads(str(raw or "{}"))
+    except json.JSONDecodeError:
+        raise RuntimeError(
+            f"the model returned malformed tool arguments for {where}: {str(raw)[:200]!r}"
+        ) from None
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _run_tool(executor, name: str, arguments: dict, calls: list) -> tuple[str, bool]:
+    try:
+        text = executor(name, arguments)
+        text = str(text)
+        is_error = False
+    except Exception as exc:  # noqa: BLE001 — feed the failure back so the model can recover
+        text = f"Error: {exc}"
+        is_error = True
+    calls.append({
+        "name": name,
+        "arguments": arguments,
+        "is_error": is_error,
+        "result_preview": text[:400],
+    })
+    return text[:MAX_TOOL_RESULT_CHARS], is_error
+
+
+def chat_with_tools(
+    cfg: AIConfig,
+    history: list[ChatMessage],
+    user_text: str,
+    case_context: str | None = None,
+    *,
+    include_actions: bool,
+    executor,
+    max_rounds: int = TOOL_CALL_MAX_ROUNDS,
+    timeout_s: float = REQUEST_TIMEOUT_S,
+) -> tuple[str, list[dict]]:
+    """Like ``chat`` but the model may call the app's workflow tools first.
+
+    ``executor(name, arguments) -> str`` executes one tool (the caller decides
+    which tools are allowed — e.g. via ``allow_actions``). Returns
+    ``(reply, calls)`` where ``calls`` records every tool invocation
+    (name, arguments, is_error, result_preview) for display.
+    """
+    from openfoam_gui.core import tools as _tools
+
+    if not cfg.configured:
+        raise RuntimeError(
+            "AI is not configured yet. Pick a provider, paste an API key (or use Ollama locally), "
+            "and press Save — then Send your message."
+        )
+    history = history[-MAX_HISTORY_MESSAGES:]
+    messages = [{"role": m.role, "content": m.content} for m in history]
+    system_text = _tool_system_prompt(case_context)
+    calls: list[dict] = []
+
+    if cfg.resolved_kind in {"openai", "azure"}:
+        if cfg.resolved_kind == "azure":
+            url = (
+                cfg.resolved_base_url.rstrip("/")
+                + f"/chat/completions?api-version={AZURE_API_VERSION}"
+            )
+            headers = {"api-key": cfg.effective_key}
+        else:
+            url = cfg.resolved_base_url.rstrip("/") + "/chat/completions"
+            headers = {"Authorization": f"Bearer {cfg.effective_key}"} if cfg.effective_key else {}
+        msgs = [{"role": "system", "content": system_text}, *messages,
+                {"role": "user", "content": user_text}]
+        for _ in range(max_rounds):
+            payload = {
+                "model": cfg.resolved_model,
+                "messages": msgs,
+                "temperature": 0.3,
+                "max_tokens": 2048,
+                "tools": _tools.openai_tools(include_actions=include_actions),
+            }
+            response = _request_json(url, payload, headers, timeout_s)
+            choice = (response.get("choices") or [{}])[0] or {}
+            message = choice.get("message") or {}
+            tool_calls = message.get("tool_calls") or []
+            if not tool_calls:
+                text = str(message.get("content") or "").strip()
+                if not text:
+                    raise RuntimeError(f"Provider response had no content: {str(response)[:300]}")
+                return text, calls
+            msgs.append({"role": "assistant",
+                         "content": message.get("content"),
+                         "tool_calls": tool_calls})
+            for tc in tool_calls:
+                fn = tc.get("function") or {}
+                name = str(fn.get("name") or "")
+                arguments = _parse_json_object(fn.get("arguments"), name)
+                result_text, _ = _run_tool(executor, name, arguments, calls)
+                msgs.append({"role": "tool",
+                             "tool_call_id": tc.get("id") or "",
+                             "content": result_text})
+        raise RuntimeError(f"stopped after {max_rounds} tool-call rounds — ask a narrower question.")
+
+    if cfg.resolved_kind == "anthropic":
+        msgs = messages + [{"role": "user", "content": user_text}]
+        for _ in range(max_rounds):
+            payload = {
+                "model": cfg.resolved_model,
+                "max_tokens": 2048,
+                "system": system_text,
+                "messages": msgs,
+                "tools": _tools.anthropic_tools(include_actions=include_actions),
+            }
+            response = _request_json(
+                cfg.resolved_base_url.rstrip("/") + "/messages",
+                payload,
+                {"x-api-key": cfg.effective_key, "anthropic-version": "2023-06-01"},
+                timeout_s,
+            )
+            blocks = response.get("content") or []
+            tool_uses = [b for b in blocks
+                         if isinstance(b, dict) and b.get("type") == "tool_use"]
+            if response.get("stop_reason") == "tool_use" and tool_uses:
+                msgs.append({"role": "assistant", "content": blocks})
+                results = []
+                for tu in tool_uses:
+                    name = str(tu.get("name") or "")
+                    arguments = tu.get("input") if isinstance(tu.get("input"), dict) else {}
+                    result_text, is_error = _run_tool(executor, name, arguments, calls)
+                    results.append({"type": "tool_result",
+                                    "tool_use_id": tu.get("id") or "",
+                                    "content": result_text,
+                                    "is_error": is_error})
+                msgs.append({"role": "user", "content": results})
+                continue
+            texts = [str(b.get("text")) for b in blocks
+                     if isinstance(b, dict) and b.get("type") == "text" and b.get("text")]
+            reply = "\n".join(texts).strip()
+            if not reply:
+                raise RuntimeError("Provider returned an empty reply.")
+            return reply, calls
+        raise RuntimeError(f"stopped after {max_rounds} tool-call rounds — ask a narrower question.")
+
+    raise RuntimeError(f"unsupported provider kind for tool use: {cfg.resolved_kind!r}")
