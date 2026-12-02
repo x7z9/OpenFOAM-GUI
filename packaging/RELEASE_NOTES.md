@@ -1,3 +1,112 @@
+## OpenFOAM GUI v1.9.0 — WSL2 diagnosis that finds the real fault, notifications, branding
+
+**The release that fixes "it doesn't work on Windows 11."** OpenFOAM Foundation v14
+has no native Windows build, so it runs inside Ubuntu on WSL2 — and when WSL2 cannot
+start, nothing in this app can run. Until now the app offered a single `wsl --install`
+button and stopped there, so a disabled BIOS virtualization setting, a stale kernel or
+an old WSL1 distro all produced the same unexplained blank failure.
+
+"WSL doesn't work" is not one failure. It is a small set of measurable states, each with
+a different fix. This release measures, then advises.
+
+### Windows setup & WSL2 — a real diagnosis
+
+New page (Windows hosts only), plus a **Diagnose this PC** button on the Environment page
+exactly where users discover the problem. It probes the OS build, the three optional
+features, `HypervisorPresent`, firmware virtualization, `wsl --status`, the distro list
+and a **real `uname -r` inside the distro**, then returns one verdict:
+
+| Measured state | Verdict | Fix offered |
+|---|---|---|
+| `HypervisorPresent=False`, firmware virtualization off | `virtualization-off` | BIOS/UEFI: Intel VT-x / AMD-V + NX |
+| Firmware on, hypervisor absent (`HCS_E_HYPERV_NOT_INSTALLED`) | `virtualization-off` | BIOS: NX / No-Execute, then `bcdedit /set hypervisorlaunchtype Auto` |
+| *Windows Subsystem for Linux* / *VirtualMachinePlatform* disabled | `features-off` | `dism ... /enable-feature` + reboot |
+| `wsl.exe` absent | `wsl-missing` | `wsl --install -d Ubuntu-24.04 --no-launch` |
+| WSL present, no distro registered | `no-distro` | `wsl --install -d Ubuntu-24.04` |
+| Distro version 1 | `wsl1-only` | `wsl --set-default-version 2` + `--set-version` |
+| Distro registered, kernel will not boot | `wsl-broken` | `wsl --update --web-download` (then reboot) |
+| Distro boots a kernel | `wsl2-ready` | nothing — OpenFOAM installs itself |
+
+- **`unknown` is a first-class answer** and is never rendered as a pass — a missing
+  PowerShell probe reports *unknown*, not *ok*.
+- **`wsl2-ready` requires proof:** a clean platform probe *and* a real kernel boot *and*
+  features not reported disabled.
+- **Remedies are filtered by verdict**, so a working machine is never told to install WSL,
+  and the BIOS hint appears only when firmware virtualization is genuinely measured as off
+  — otherwise the NX hint is offered instead. Sending someone into the BIOS for the wrong
+  setting is worse than saying nothing.
+- Every precondition is shown **with its verbatim evidence**, and administrator steps raise
+  the real UAC prompt (argv vectors only, never a shell string).
+
+Two things it deliberately cannot do: **enable CPU virtualization** (a firmware setting)
+and **bypass corporate policy**. It says so plainly and shows what an administrator must
+change, instead of pretending a button worked.
+
+### Notifications
+
+A persisted notification centre (`~/.config/openfoam-gui/notifications.json`, atomic
+writes, 100-item cap, 30-day expiry, torn writes tolerated).
+
+- Levels `info/success/warning/error`; the caller picks from measured facts.
+- Repeats with the same title+level+source **collapse into a counter**, so a solver
+  warning logged 200 times is one entry showing `×200`.
+- A notification can carry an **action**, so a failure is never a dead end:
+  *install failed* offers **Open the install log**, *run failed* offers **Open Run**,
+  *WSL blocked* offers **Open Windows setup**.
+- The top-bar bell colours itself by the worst unread level; the Notifications page shows
+  the full history.
+
+Wired sources: runtime verification, automatic provisioning (success and failure), solver
+run completion and failure, WSL diagnosis and repair.
+
+### Case generator opens inside the app
+
+The bundled Case Generator can now run in an embedded web view instead of being sent to an
+external browser. Where QtWebEngine is unavailable (slim installs) the app **says so and
+falls back to the browser** — it never fails, and the offline guarantee is unchanged.
+
+### Branding and application icon
+
+`core/branding.py` is now the single source of truth for the mark. It paints one geometry
+at any size, builds the multi-resolution window icon (16→512, so the taskbar is crisp on
+HiDPI), and regenerates the committed PNG set and multi-size `.ico` used by the installers.
+The window sets its icon and desktop file name at startup. Linux `.deb`/tarball installs
+gain 48/128/256/512 hicolor icons.
+
+### Adaptive layout, carried over from v1.8.0
+
+Every page is hosted in a vertical scroll area, the window sizes itself to the screen
+(never larger than the display, floor 900×560), and the sidebar collapses to an icon rail
+on narrow screens. Tested from 4K down to 1024×600.
+
+### Real defects fixed in this release
+
+- **Sidebar labels were clipped in half** at every window size: QSS padding does not feed
+  into `sizeHint()`, so rows were allocated Qt's 24px default for ~47px of padded text.
+  Height now derives from font metrics, with a regression test.
+- **A widget attribute silently did nothing** — `QLabel` has a read-only `headline`
+  property, so Qt dropped the assignment and left the attribute `None`.
+- The sidebar keeps literal `&&` in "Geometry && Mesh" and similar titles: Qt treats a
+  single `&` as a mnemonic marker and swallows it. This is intentional and documented in
+  the source so it is not "fixed" again.
+
+### Verification
+
+304 tests pass (2 pre-existing skips), ruff clean, and no page overflows or overlaps at
+1024×600, 1280×720 or 1366×768. The Windows unit job runs this same logic on a real
+Windows runner.
+
+### Honest limitation
+
+The elevated `dism` / `bcdedit` / `wsl --install` invocations are Microsoft's documented
+remedies and their **selection is unit-tested**, but they have not been executed on
+physical Windows hardware from this repository's CI, and firmware behaviour (BIOS
+virtualization, NX) cannot be simulated. The diagnosis is measured; the fixes are the
+documented ones for each measured state. Artifacts remain **not code-signed** (see the
+SmartScreen notes).
+
+---
+
 ## OpenFOAM GUI v1.7.3 — automatic setup proven on a clean Ubuntu server
 
 Release hardening: the published Linux `.deb` is now checked for the automatic-provisioning

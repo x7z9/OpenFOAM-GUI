@@ -40,11 +40,11 @@ Two things it deliberately cannot do: **enable CPU virtualization for you** (tha
 firmware setting) and **bypass a corporate policy**. In those cases it says so plainly and
 shows exactly what an administrator needs to change, instead of pretending a button worked.
 
-- `OpenFOAM-GUI-1.7.3-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.7.3-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.9.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.9.0-windows-x64.exe` — single-file portable, no install
   (v1.5.1+; the portable `.exe` shipped in v1.3.0–v1.5.0 was broken and is
   superseded — use the MSI or the zip for those versions)
-- `OpenFOAM-GUI-1.7.3-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.9.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is provisioned automatically from the official Foundation repository; you do not download or install OpenFOAM manually. On first app launch, the `.deb` and portable builds detect a missing runtime and install it after the package-manager transaction has finished. The app then verifies `WM_PROJECT_VERSION=14` and the core solver tools. The system may request administrator authorization (`pkexec`, or a one-time masked sudo password prompt). Network access and administrator approval are required because OpenFOAM is a system package; the password is not saved or logged. A successful setup is shown as **Foundation v14 verified** only after a fresh real probe passes. The automatic install can be explicitly disabled in **Settings → Automatically install OpenFOAM Foundation v14** or `/etc/default/openfoam-gui` (`AUTO_INSTALL_OPENFOAM=0`).
 
@@ -60,8 +60,8 @@ Prefer the terminal, or running a headless server? `openfoam-gui --provision` pe
 same automatic install and verification without opening the GUI, and exits non-zero unless
 Foundation v14 and all core tools are present.
 
-- `sudo dpkg -i openfoam-gui_1.7.3_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.7.3-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.9.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.9.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 The first-run install progress is shown in the Environment page and saved to the app configuration directory as `provision.log` (Linux default: `~/.config/openfoam-gui/provision.log`).
@@ -187,7 +187,9 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   handbook. Generated cases arrive as ZIP downloads — import them with one click
   (safety-checked) and continue straight into Validate → Run. Nothing leaves
   your machine; pick the **foundation-14** profile in the generator for this app's
-  OpenFOAM.
+  OpenFOAM. Since v1.9.0 it opens **inside the app** (embedded web view) when
+  QtWebEngine is available, and falls back to your browser with a visible note
+  when it is not — the offline guarantee and the ZIP import are identical either way.
 - **AI Lab** — optional CFD chat assistant (Quick Connect local Ollama or any OpenAI/Anthropic/Azure API key).
   New in v1.7.0: **tool use** — tick “Let the assistant use the app’s workflow tools” and the assistant can
   actually work your case: list/validate cases, read files, parse solver logs and mesh output — and, with the
@@ -211,6 +213,17 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   network-enabled part of the application and sends data only when you press
   Send (Quick Connect itself touches the network only to fetch the local model
   from the Ollama registry on your explicit click).
+- **Notifications** — a persisted notification centre (sidebar: TOOLS → *Notifications*,
+  plus the bell in the title bar). Install results, automatic provisioning, solver runs and
+  WSL repairs all report here with a level, a timestamp and — where something went wrong —
+  an **action**: *install failed* offers **Open the install log**, *run failed* offers
+  **Open Run**, *WSL blocked* offers **Open Windows setup**. Repeated messages collapse into
+  a counter (`×200`) instead of flooding the list; history keeps 100 entries for 30 days.
+- **Windows setup & WSL2** — on Windows only: measures the OS build, the WSL /
+  Virtual Machine Platform features, `HypervisorPresent`, firmware virtualization, the WSL
+  kernel and a real `uname -r` inside the distro, then names **one** verdict and the fix for
+  it (see the section at the top of this page). Verbatim probe evidence is always shown, and
+  `unknown` is never reported as a pass.
 - **Settings** — workspace location, default cores, timeouts, log policy,
   automatic OpenFOAM v14 provisioning toggle; corrupt settings self-heal
   (backed up, reset to defaults).
@@ -222,6 +235,8 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
 ![Terminal](docs/screenshots/07-terminal.png)
 ![AI Lab — Quick Connect for a free, private local assistant](docs/screenshots/08-ai-lab.png)
 ![Case Generator — the bundled Masterclass studio](docs/screenshots/09-case-generator.png)
+![Windows setup & WSL2 — measured preconditions and the fix for this machine](docs/screenshots/10-windows-setup.png)
+![Notifications — install, run and repair outcomes with actions](docs/screenshots/11-notifications.png)
 
 ## Requirements
 
@@ -363,6 +378,15 @@ this one proves the *installation and verification* path users actually hit.
   unparseable lines are ignored by design and never crash a run.
 - FEA / fluid–structure interaction is deliberately out of scope; see
   [docs/FEA-FSI.md](docs/FEA-FSI.md).
+- **The Windows WSL2 repairs are prescribed, not hardware-verified.** The verdict
+  *selection* is unit-tested and the Windows unit job runs the same logic on a real
+  Windows runner, but the elevated `dism` / `bcdedit` / `wsl --install` commands have
+  not been executed on physical Windows hardware from this repository's CI, and
+  firmware behaviour (BIOS virtualization, NX) cannot be simulated. The diagnosis is
+  measured; the fixes are Microsoft's documented remedies for each measured state.
+- **The embedded Case Generator needs QtWebEngine.** When it is absent (slim installs,
+  some Linux distributions) the page says so and opens your browser instead; it never
+  fails and never silently changes behaviour.
 
 ## License
 
