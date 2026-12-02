@@ -24,11 +24,11 @@ through `wsl.exe --install -d Ubuntu-24.04` — everything is fetched and config
 (usually one reboot); on the next start OpenFOAM installs itself the same way. Manual route:
 run `wsl --install -d Ubuntu-24.04` in an elevated Command Prompt, reboot, then open the app.
 
-- `OpenFOAM-GUI-1.5.1-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
-- `OpenFOAM-GUI-1.5.1-windows-x64.exe` — single-file portable, no install
+- `OpenFOAM-GUI-1.6.0-windows-x64.msi` — installer, no admin rights (per-user), Start Menu entry
+- `OpenFOAM-GUI-1.6.0-windows-x64.exe` — single-file portable, no install
   (v1.5.1+; the portable `.exe` shipped in v1.3.0–v1.5.0 was broken and is
   superseded — use the MSI or the zip for those versions)
-- `OpenFOAM-GUI-1.5.1-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
+- `OpenFOAM-GUI-1.6.0-windows-x64.zip` — portable one-dir bundle, extract & run `openfoam-gui.exe`
 
 **Linux (x64, Ubuntu 24.04 recommended)** — OpenFOAM Foundation v14 is installed **automatically**.
 The `.deb` postinst adds the official Foundation repository
@@ -39,8 +39,8 @@ finished for you — no manual install. Opt out with `AUTO_INSTALL_OPENFOAM=0` i
 `/etc/default/openfoam-gui`, or toggle it off in **Settings → Automatically install OpenFOAM
 Foundation v14**. OpenFOAM is not redistributed inside this package.
 
-- `sudo dpkg -i openfoam-gui_1.5.1_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
-- `openfoam-gui-1.5.1-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
+- `sudo dpkg -i openfoam-gui_1.6.0_amd64.deb` — Debian/Ubuntu package (`.desktop` entry, hicolor icons)
+- `openfoam-gui-1.6.0-linux-x64.tar.gz` — portable; extract and run `./openfoam-gui/openfoam-gui`,
   or `./openfoam-gui/install.sh` for a user-level install (`~/.local`)
 
 Full log of the automatic install: `/var/log/openfoam-gui-provision.log`.
@@ -75,7 +75,8 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 The warnings mean **the binaries are not code-signed yet** — they are not a virus
 detection. The app itself is clean: no telemetry and no hidden network calls (the only network
-use is the optional AI Lab you must configure yourself), no `eval`/`exec`, argv-based
+use are the optional AI Lab you must configure yourself and the bundled Case
+  Generator, which is a fully static, offline site on 127.0.0.1), no `eval`/`exec`, argv-based
 subprocess handling, dependencies limited to PySide6/matplotlib/numpy, and every
 release build is scanned by ClamAV (Linux artifacts) and Microsoft Defender
 (Windows build) in CI. The fix is an Authenticode certificate; the release
@@ -160,6 +161,16 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
   with fewer than 10 runs. See [docs/ML-MODELS.md](docs/ML-MODELS.md) for the
   pretrained-model landscape (NVIDIA PhysicsNeMo-CFD/DoMINO, The Well, DeepCFD)
   and why none of them is a bundled drop-in.
+- **Case Generator** — the OpenFOAM Research Masterclass bundled in the app
+  (sidebar: TOOLS → *Case Generator*). A pinned, pre-built static export of the
+  companion project [x7z9/openfoam-case-generator](https://github.com/x7z9/openfoam-case-generator)
+  (MIT), served locally from 127.0.0.1 — fully offline, no account, no network.
+  Free-form case generator (checks A–F; foundation-14 and ESI profiles), eleven
+  curated projects, template catalogue, studio wizard, calculators and equation
+  handbook. Generated cases arrive as ZIP downloads — import them with one click
+  (safety-checked) and continue straight into Validate → Run. Nothing leaves
+  your machine; pick the **foundation-14** profile in the generator for this app's
+  OpenFOAM.
 - **AI Lab** — optional CFD chat assistant. **One click, out of the box:**
   press **⚡ Quick Connect** and the app sets up a free, private, local assistant
   (Ollama, `llama3.2`) — starts the local server, downloads the model once,
@@ -183,6 +194,7 @@ downloaded: `sha256sum -c SHA256SUMS.txt` / `Get-FileHash` against the values in
 ![Validation](docs/screenshots/04-validation.png)
 ![Terminal](docs/screenshots/07-terminal.png)
 ![AI Lab — Quick Connect for a free, private local assistant](docs/screenshots/08-ai-lab.png)
+![Case Generator — the bundled Masterclass studio](docs/screenshots/09-case-generator.png)
 
 ## Requirements
 

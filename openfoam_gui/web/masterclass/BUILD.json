@@ -1,0 +1,9 @@
+{
+  "source_repo": "https://github.com/x7z9/openfoam-case-generator",
+  "source_commit": "8fcf3dfd2cf5cea8e5ee46fa5bb4445f769354b6",
+  "source_date": "2026-11-28T19:02:33+0530",
+  "build": "Next.js 15.5.29 static export (next build, output: export), basePath '/', 189 files",
+  "license": "MIT (see LICENSE.upstream)",
+  "built_for": "OpenFOAM GUI embedded offline case generator (browser-side ZIP packing, no network)",
+  "pinned_by": "openfoam_gui/web/README.md + scripts/build_masterclass_web.sh"
+}

@@ -85,7 +85,7 @@ openfoam_gui/
     theme.py icons.py        light palette, painted line icons
     widgets/                 Card/Banner/StatTile/ElidedLabel, ConsoleWidget,
                              LivePlotPanel, StepNav
-    pages/                   one page per workflow step (+ terminal.py)
+    pages/                   one page per workflow step (+ terminal.py, generator.py)
     main_window.py           sidebar + stack + status bar + menus
     context.py               AppContext (settings, jobs, signals) — no widgets!
     jobbridge.py             QThread bridge: ProcessJob → Qt signals
@@ -94,7 +94,7 @@ openfoam_gui/
 ### Page inventory and navigation
 
 `environment → case → mesh → models → validation → run → monitor → post`
-(+ `tools`, `terminal`, `reports`, `predict`, `ai`, `settings`). Pages never reach into each other; cross-page communication is
+(+ `generator`, `tools`, `terminal`, `reports`, `predict`, `ai`, `settings`). Pages never reach into each other; cross-page communication is
 via `ContextSignals` (`navigate_to(str)`, `case_changed`, `job_*`, …). The
 sidebar badge states (pending/done) are derived from context truth: environment
 probe OK, case set, mesh OK verdict, config set, validation OK, run succeeded,
@@ -208,6 +208,14 @@ Four new sidebar pages under a TOOLS section; the 8-step workflow is unchanged.
   the first `EARLY_STEPS=5` time levels. Models are JSON, mean-imputed
   column-wise, re-imputed at predict time, with a 20 % holdout metric. Saved
   under `<workspace>/.ml/model-<target>.json`. Refuses to train under 10 runs.
+- **Case Generator** (`ui/pages/generator.py`, `core/webassets.py`, `core/casezip.py`):
+  the pinned static export of x7z9/openfoam-case-generator (MIT, see
+  `openfoam_gui/web/`) served by the app from 127.0.0.1 on an ephemeral port —
+  offline; a read-only server, daemon thread, shuts down with the app. Generated
+  case ZIPs are imported with upstream-parity path safety (no absolute/drive/`..`
+  segments, no control chars, no reserved device names, no symlinks; ≤500 files,
+  ≤64 MB uncompressed), never clobber an existing folder, keep the `All*` exec bit,
+  and become the current case — flowing into Validate → Run via `ctx.set_case`.
 - **AI Lab** (`ui/pages/ai.py`, `core/ai.py`): opt-in chat. The out-of-the-box
   default on a fresh install is **Ollama** (local, free, no key): the **⚡ Quick
   Connect** button finds a local `ollama` binary, starts `ollama serve` on

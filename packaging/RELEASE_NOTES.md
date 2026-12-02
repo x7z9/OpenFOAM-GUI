@@ -1,3 +1,44 @@
+## OpenFOAM GUI v1.6.0 — bundled Case Generator (OpenFOAM Research Masterclass)
+
+**New TOOLS section: "Case Generator" — the OpenFOAM Research Masterclass web app, bundled in the installer and served offline from 127.0.0.1.**
+
+### What's new
+- New sidebar entry TOOLS → **Case Generator** (`ui/pages/generator.py`).
+- The bundled static export is the pinned, pre-built output of the companion
+  project [x7z9/openfoam-case-generator](https://github.com/x7z9/openfoam-case-generator)
+  (MIT), upstream commit `8fcf3df…` (2026-11-28), embedded at
+  `openfoam_gui/web/masterclass` (6.0 MB, 191 files) — a Next.js static export;
+  no Node.js at runtime, no account, no network calls of ours. It is served by
+  the app itself on an ephemeral 127.0.0.1 port (stdlib `http.server` in a daemon
+  thread, read-only), and shuts down with the app. A health check is built in
+  (`/` and `/generator/` must return 200) and fails closed otherwise.
+- **Import generated ZIP…** safely brings a downloaded case ZIP into the
+  workspace (`core/casezip.py`): rejects absolute/drive-letter/UNC paths,
+  `..` segments, control characters, Windows reserved device names, symlink
+  entries and excessive file counts/sizes; never clobbers an existing folder
+  (auto `-2` suffix); refuses to keep partial output on failure; restores the
+  exec bit for `All*` scripts. The imported case becomes the current case
+  (`ctx.set_case`) and flows straight into Validate → Run like any other case.
+- Bundle provenance (`openfoam_gui/web/README.md`, `BUILD.json`,
+  `LICENSE.upstream`) and a reproducible rebuild script
+  (`scripts/build_masterclass_web.sh`, pinned to the upstream commit) are
+  included.
+- Wheels, PyInstaller one-dir/onefile bundles and the Linux `.deb` all embed the
+  web assets; frozen builds resolve them from `sys._MEIPASS/web`.
+- 156 unit tests passed (3 skipped — Qt smoke runs in CI). New
+  `tests/test_masterclass.py` covers real loopback serving of the bundled
+  export, health-check failure paths, ZIP import round-trip, traversal /
+  absolute-path / symlink refusal, exec-bit restore and partial-failure cleanup.
+
+### Notes
+- Pick the **foundation-14** profile in the generator — this app drives OpenFOAM
+  Foundation v14.
+- Artifacts are **not code-signed** (the warnings documented above still apply).
+  Verify with `SHA256SUMS.txt` / `Get-FileHash`; `openfoam-gui --version` prints
+  `1.6.0`.
+
+---
+
 ## OpenFOAM GUI v1.5.1 — Windows portable (.exe) artifact fixed and CI-gated
 
 **Fixes a real defect in the release pipeline: the single-file Windows portable exe shipped in v1.3.0–v1.5.0 was not a working portable build.**

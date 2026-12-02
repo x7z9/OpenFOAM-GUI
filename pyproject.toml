@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openfoam-gui"
-version = "1.5.1"
+version = "1.6.0"
 description = "Production desktop GUI for the OpenFOAM Foundation v14 CFD suite (native Linux, or Windows via WSL2 + Ubuntu)"
 readme = "README.md"
 license = { text = "MIT" }
@@ -43,6 +43,9 @@ openfoam-gui-gui = "openfoam_gui.app:main"
 
 [tool.setuptools.packages.find]
 include = ["openfoam_gui*"]
+
+[tool.setuptools.package-data]
+openfoam_gui = ["web/**/*", "web/*"]
 
 [tool.ruff]
 line-length = 110

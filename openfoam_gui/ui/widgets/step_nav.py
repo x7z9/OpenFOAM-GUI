@@ -20,6 +20,7 @@ STEPS: list[tuple[str, str, str]] = [
 
 # Non-workflow pages shown below the numbered steps (no completion badges).
 EXTRA_TOOLS: list[tuple[str, str]] = [
+    ("generator", "Case Generator"),
     ("tools", "Tool Check"),
     ("terminal", "Terminal"),
     ("reports", "Data && Reports"),
@@ -28,6 +29,7 @@ EXTRA_TOOLS: list[tuple[str, str]] = [
 ]
 
 TOOLTIPS = {
+    "generator": "OpenFOAM Research Masterclass — offline case generator; import the ZIP and run",
     "environment": "Detect, install and verify OpenFOAM Foundation v14",
     "case": "New case wizard or open existing",
     "mesh": "blockMesh, checkMesh, mesh quality",
