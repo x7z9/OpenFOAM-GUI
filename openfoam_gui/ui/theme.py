@@ -14,6 +14,15 @@ Success     #047857   Warning #b45309   Danger #b91c1c
 
 from __future__ import annotations
 
+from pathlib import Path
+
+_ASSETS = Path(__file__).with_name("assets")
+
+# Qt renders into device pixels; declaring this keeps text/icons crisp when the
+# display is scaled (Windows 125%/150%, GNOME fractional scaling).
+# The application must not use raster pixmaps above their natural size, so the
+# theme also avoids fixed pixel sizes for text-heavy widgets.
+
 APP_STYLE = """
 * { font-family: "Segoe UI", "Ubuntu", "Noto Sans", "DejaVu Sans", sans-serif; }
 QMainWindow, QWidget#root { background: #f6f8fc; }
@@ -77,47 +86,57 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
 QPlainTextEdit:focus, QTextEdit:focus { border-color: #0e7490; }
 QComboBox::drop-down { border: none; width: 26px; }
-QComboBox QAbstractItemView {
-    border: 1px solid #d6dee9; border-radius: 8px; background: #ffffff;
-    selection-background-color: #ecfeff; selection-color: #0e7490;
-}
-QLabel#fieldLabel { font-size: 12px; font-weight: 600; color: #334155; }
-QLabel#hintLabel { font-size: 11px; color: #64748b; }
 
-/* ---------- tables ---------- */
-QTableWidget, QTableView {
-    background: #ffffff; border: 1px solid #e3e8f0; border-radius: 10px;
-    gridline-color: #eef1f6; selection-background-color: #ecfeff; selection-color: #0e7490;
-    font-size: 12px;
+/* ---------- spin boxes ----------
+   QSS cannot draw triangles (no transform, no triangle borders), so the
+   arrows ship as painted SVG-less PNG assets at 1x and 2x for HiDPI screens.
+   Styling the sub-controls also gives a predictable hit area at any scale;
+   leaving them native produced glyph-size artifacts at some DPI settings. */
+QSpinBox, QDoubleSpinBox { padding-right: 26px; }
+/* QSS has no percentage sizing: "height: 50%" silently collapses the
+   up-button and the down-arrow ends up painted in its place (which looked like
+   two identical "v" arrows). Use a fixed height that fits the control. */
+QSpinBox::up-button, QDoubleSpinBox::up-button {
+    subcontrol-origin: padding; subcontrol-position: top right;
+    width: 22px; height: 14px;
+    border: none; border-left: 1px solid #e3e8f0;
+    border-top-right-radius: 7px; background: #ffffff;
 }
-QHeaderView::section {
-    background: #f8fafc; border: none; border-bottom: 1px solid #e3e8f0;
-    padding: 8px 10px; font-weight: 650; font-size: 11px;
-    color: #475569; letter-spacing: 0.03em;
+QSpinBox::down-button, QDoubleSpinBox::down-button {
+    subcontrol-origin: padding; subcontrol-position: bottom right;
+    width: 22px; height: 14px;
+    border: none; border-left: 1px solid #e3e8f0;
+    border-bottom-right-radius: 7px; background: #ffffff;
 }
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background: #ecfeff; }
+QSpinBox::up-arrow { image: url("@SPIN_UP@"); width: 10px; height: 10px; }
+QDoubleSpinBox::up-arrow { image: url("@SPIN_UP@"); width: 10px; height: 10px; }
+QSpinBox::down-arrow { image: url("@SPIN_DOWN@"); width: 10px; height: 10px; }
+QDoubleSpinBox::down-arrow { image: url("@SPIN_DOWN@"); width: 10px; height: 10px; }
 
-/* ---------- console ---------- */
-QPlainTextEdit#console {
-    background: #f8fafc; border: 1px solid #e3e8f0; border-radius: 10px;
-    font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
-    font-size: 11px; color: #1e293b; padding: 10px;
+/* ---------- scroll areas ---------- */
+QScrollArea#pageScroll { background: transparent; }
+QScrollArea#pageScroll > QWidget > QWidget { background: transparent; }
+QScrollBar:vertical {
+    background: transparent; width: 11px; margin: 2px 2px 2px 0;
 }
-
-/* ---------- status chips ---------- */
-QFrame#chip { border-radius: 12px; padding: 0px; }
-QLabel#chipOk { color: #047857; font-weight: 650; font-size: 12px; }
-QLabel#chipBad { color: #b91c1c; font-weight: 650; font-size: 12px; }
-QLabel#chipInfo { color: #0e7490; font-weight: 600; font-size: 12px; }
-
-/* ---------- progress ---------- */
-QProgressBar {
-    background: #eef1f6; border: none; border-radius: 4px; height: 8px;
-    text-align: center; font-size: 10px; color: transparent;
+QScrollBar::handle:vertical {
+    background: #cbd5e1; border-radius: 4px; min-height: 32px;
 }
-QProgressBar::chunk { background: #0e7490; border-radius: 4px; }
+QScrollBar::handle:vertical:hover { background: #94a3b8; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; border: none; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+QScrollBar:horizontal {
+    background: transparent; height: 11px; margin: 0 2px 2px 2px;
+}
+QScrollBar::handle:horizontal {
+    background: #cbd5e1; border-radius: 4px; min-width: 32px;
+}
+QScrollBar::handle:horizontal:hover { background: #94a3b8; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; border: none; }
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
 
-/* ---------- splitter / scroll ---------- */
-QSplitter::handle { background: #e3e8f0; width: 1px; }
 QStatusBar { background: #ffffff; border-top: 1px solid #e3e8f0; color: #475569; font-size: 11px; }
 
 /* ---------- tabs ---------- */
@@ -135,3 +154,16 @@ QGroupBox {
 }
 QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; color: #334155; }
 """
+
+def stylesheet() -> str:
+    """APP_STYLE with asset URLs resolved to absolute paths.
+
+    QSS ``url()`` is relative to the *process* working directory, not to this
+    module, so relative paths broke as soon as the app was launched from
+    anywhere else (and every icon silently disappeared).
+    """
+    return (
+        APP_STYLE
+        .replace("@SPIN_UP@", (_ASSETS / "spin-up.png").as_posix())
+        .replace("@SPIN_DOWN@", (_ASSETS / "spin-down.png").as_posix())
+    )

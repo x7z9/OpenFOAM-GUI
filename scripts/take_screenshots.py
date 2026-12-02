@@ -97,6 +97,14 @@ def main() -> int:
     parser.add_argument("--outdir", default="docs/screenshots")
     parser.add_argument("--width", type=int, default=1500)
     parser.add_argument("--height", type=int, default=920)
+    parser.add_argument(
+        "--small-dir", default="docs/screenshots/small",
+        help="Also capture a laptop/netbook set here (1024x600 and 1366x768).",
+    )
+    parser.add_argument(
+        "--skip-small", action="store_true",
+        help="Only capture the primary size.",
+    )
     args = parser.parse_args()
 
     from PySide6.QtWidgets import QApplication
@@ -121,16 +129,31 @@ def main() -> int:
     monitor.refresh()  # parses the synthetic log: residuals + charts
     app.processEvents()
 
+    def capture(outdir: Path, names: list[tuple[str, str]]) -> None:
+        outdir.mkdir(parents=True, exist_ok=True)
+        for key, name in names:
+            window.navigate_to(key)
+            app.processEvents()
+            app.processEvents()  # flush layout + timers
+            pixmap = window.grab()
+            target = outdir / f"{name}.png"
+            pixmap.save(str(target))
+            print("saved", target)
+
     outdir = Path(args.outdir)
-    outdir.mkdir(parents=True, exist_ok=True)
-    for key, name in PAGES:
-        window.navigate_to(key)
-        app.processEvents()
-        app.processEvents()  # flush layout + timers
-        pixmap = window.grab()
-        target = outdir / f"{name}.png"
-        pixmap.save(str(target))
-        print("saved", target)
+    capture(outdir, PAGES)
+
+    if not args.skip_small:
+        # Small-screen set: the same pages at the sizes the v1.7 layout clipped.
+        # These are evidence that the redesign reflows rather than clips.
+        small = [("environment", "01-environment"), ("case", "02-case-setup"),
+                 ("tools", "10-tool-check"), ("post", "11-post-processing")]
+        for width, height in ((1024, 600), (1366, 768)):
+            window.resize(width, height)
+            app.processEvents()
+            app.processEvents()
+            capture(Path(args.small_dir) / f"{width}x{height}", small)
+
     window.close()
     return 0
 

@@ -10,8 +10,8 @@ from openfoam_gui.ui.icons import icon
 STEPS: list[tuple[str, str, str]] = [
     ("environment", "1", "Environment"),
     ("case", "2", "Case Setup"),
-    ("mesh", "3", "Geometry && Mesh"),
-    ("models", "4", "Models && BCs"),
+    ("mesh", "3", "Geometry & Mesh"),
+    ("models", "4", "Models & BCs"),
     ("validation", "5", "Validation"),
     ("run", "6", "Run"),
     ("monitor", "7", "Monitor"),
@@ -23,7 +23,7 @@ EXTRA_TOOLS: list[tuple[str, str]] = [
     ("generator", "Case Generator"),
     ("tools", "Tool Check"),
     ("terminal", "Terminal"),
-    ("reports", "Data && Reports"),
+    ("reports", "Data & Reports"),
     ("predict", "Predict (ML)"),
     ("ai", "AI Lab"),
 ]
@@ -48,10 +48,14 @@ TOOLTIPS = {
 class StepNav(QFrame):
     navigated = Signal(str)
 
+    WIDE_WIDTH = 238
+    COMPACT_WIDTH = 86
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("sidebar")
-        self.setFixedWidth(238)
+        self.setFixedWidth(self.WIDE_WIDTH)
+        self._compact = False
         self._buttons: dict[str, QPushButton] = {}
         self._dots: dict[str, QLabel] = {}
         self._states: dict[str, str] = {key: "pending" for key, _, _ in STEPS}
@@ -62,6 +66,7 @@ class StepNav(QFrame):
 
         caption = QLabel("WORKFLOW")
         caption.setObjectName("navCaption")
+        self._captions = [caption]
         layout.addWidget(caption)
         layout.addSpacing(4)
 
@@ -73,6 +78,7 @@ class StepNav(QFrame):
         layout.addSpacing(8)
         caption2 = QLabel("TOOLS")
         caption2.setObjectName("navCaption")
+        self._captions.append(caption2)
         layout.addWidget(caption2)
         for key, title in EXTRA_TOOLS:
             self._add_tool(layout, key, title)
@@ -80,9 +86,10 @@ class StepNav(QFrame):
         layout.addStretch(1)
         layout.addSpacing(8)
 
-        footer = QLabel("OpenFOAM Foundation\nv14 · MIT licensed")
-        footer.setStyleSheet("font-size: 10px; color:#94a3b8; padding: 0 14px;")
-        layout.addWidget(footer)
+        self.footer = QLabel("OpenFOAM Foundation\nv14 · MIT licensed")
+        self.footer.setWordWrap(True)
+        self.footer.setStyleSheet("font-size: 10px; color:#94a3b8; padding: 0 14px;")
+        layout.addWidget(self.footer)
 
     def _add_tool(self, layout, key: str, title: str) -> None:
         button = QPushButton()
@@ -92,6 +99,7 @@ class StepNav(QFrame):
         button.setToolTip(TOOLTIPS[key])
         button.setIcon(icon(key, "#334155", 18))
         button.setText(f"  {title}")
+        button.setProperty("fullText", f"  {title}")
         button.clicked.connect(lambda _=False, k=key: self.navigated.emit(k))
         self.group.addButton(button)
         layout.addWidget(button)
@@ -105,6 +113,7 @@ class StepNav(QFrame):
         button.setToolTip(TOOLTIPS[key])
         button.setIcon(icon(key, "#334155", 18))
         button.setText(f"  {number}.  {title}")
+        button.setProperty("fullText", f"  {number}.  {title}")
         button.clicked.connect(lambda _=False, k=key: self.navigated.emit(k))
         self.group.addButton(button)
         layout.addWidget(button)
@@ -119,6 +128,36 @@ class StepNav(QFrame):
         self._states[key] = state
         self._refresh_icons()
 
+    def set_compact(self, compact: bool) -> None:
+        """Narrow layout: icons only, every entry still reachable and tooltipped.
+
+        Collapsing the sidebar (instead of letting it eat the content width) is
+        what keeps pages readable on 1024-1366px screens; the old fixed
+        238px rail plus a wide page was a large part of the clipping.
+        """
+        compact = bool(compact)
+        if compact == self._compact:
+            return
+        self._compact = compact
+        self.setFixedWidth(self.COMPACT_WIDTH if compact else self.WIDE_WIDTH)
+        if self.footer is not None:
+            self.footer.setVisible(not compact)
+        for caption in getattr(self, "_captions", []):
+            caption.setVisible(not compact)
+        if compact:
+            for button in self._buttons.values():
+                button.setText("")
+                button.setToolTip(button.toolTip() or button.property("fullText"))
+        else:
+            self._refresh_icons()
+            for key, button in self._buttons.items():
+                if key not in {s[0] for s in STEPS}:
+                    button.setText(button.property("fullText") or "")
+
+    @property
+    def is_compact(self) -> bool:
+        return self._compact
+
     def _refresh_icons(self) -> None:
         steps_by_key = {s[0]: s for s in STEPS}
         for key, button in self._buttons.items():
@@ -128,7 +167,10 @@ class StepNav(QFrame):
             mark = " ✓" if state == "done" else ""
             number = steps_by_key[key][1]
             title = steps_by_key[key][2]
-            button.setText(f"  {number}.  {title}{mark}")
+            full = f"  {number}.  {title}{mark}"
+            button.setProperty("fullText", full)
+            if not self._compact:
+                button.setText(full)
             button.setStyleSheet(
                 "QPushButton#navItem { color:#0f172a; }" if state == "done"
                 else "QPushButton#navItem { color:#334155; }"

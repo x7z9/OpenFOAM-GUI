@@ -34,7 +34,10 @@ class LivePlotPanel(FigureCanvas):
         super().__init__(self.figure)
         self.setParent(parent)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setMinimumSize(280, 200)
+        # Minimum stays small so a plot fits a 600px-tall window without
+        # forcing the page wider/taller than the screen; it expands when room
+        # is available.
+        self.setMinimumSize(240, 160)
         self._build_empty()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)

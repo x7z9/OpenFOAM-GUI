@@ -27,6 +27,7 @@ from openfoam_gui.casegen.forceparse import (
     summarize_postprocessing,
 )
 from openfoam_gui.casegen.logparse import parse_log_text
+from openfoam_gui.ui.layout import WrapRow
 from openfoam_gui.ui.widgets import Banner, Card, PageHeader
 from openfoam_gui.ui.widgets.cards import StatTile
 
@@ -142,7 +143,11 @@ class ProjectReportMixin:
             stack = getattr(window, "stack", None)
             if stack is not None:
                 current = stack.currentWidget()
-                current_key = next((key for key, page in pages.items() if page is current), None)
+                current_key = next(
+                    (key for key, page in pages.items()
+                     if page is current or getattr(current, "page", None) is page),
+                    None,
+                )
         except Exception:
             current_key = None
 
@@ -234,16 +239,15 @@ class PostPage(ProjectReportMixin, QWidget):
 
         # ------------------------------------------------------- inventory
         inv = Card("Results inventory")
-        stats = QHBoxLayout()
-        stats.setSpacing(12)
+        stats = WrapRow(h_spacing=12, v_spacing=8)  # tiles wrap on narrow windows
         self.tile_times = StatTile("Time directories")
         self.tile_latest = StatTile("Latest time")
         self.tile_fo = StatTile("Function objects")
         self.tile_cd = StatTile("Cd (mean, last 10%)")
         self.tile_cl = StatTile("Cl (mean, last 10%)")
         for tile in (self.tile_times, self.tile_latest, self.tile_fo, self.tile_cd, self.tile_cl):
-            stats.addWidget(tile)
-        inv.add_layout(stats)
+            stats.add(tile)
+        inv.add_widget(stats)
         refresh_row = QHBoxLayout()
         self.refresh_btn = QPushButton("Refresh inventory")
         self.refresh_btn.clicked.connect(self.refresh)
@@ -266,7 +270,7 @@ class PostPage(ProjectReportMixin, QWidget):
 
         # ----------------------------------------------------------- export
         export_card = Card("Open & export")
-        export_row = QHBoxLayout()
+        export_row = WrapRow(h_spacing=8, v_spacing=8)  # wraps instead of clipping
         self.paraview_btn = QPushButton("Open case in ParaView (paraFoam)")
         self.paraview_btn.setObjectName("primary")
         self.paraview_btn.clicked.connect(self._open_paraview)
@@ -284,9 +288,8 @@ class PostPage(ProjectReportMixin, QWidget):
         self.reports_btn.clicked.connect(lambda: self.ctx.signals.navigate_to.emit("reports"))
         for widget in (self.paraview_btn, self.open_folder_btn,
                        self.residuals_csv_btn, self.coeffs_csv_btn, self.reports_btn):
-            export_row.addWidget(widget)
-        export_row.addStretch(1)
-        export_card.add_layout(export_row)
+            export_row.add(widget)
+        export_card.add_widget(export_row)
         self.action_status = Banner("", "info")
         export_card.add_widget(self.action_status)
         layout.addWidget(export_card)
