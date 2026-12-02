@@ -280,10 +280,17 @@ jobs:
       - name: Frozen binary smoke test (offscreen)
         shell: bash
         run: |
-          set -e
           export QT_QPA_PLATFORM=offscreen MPLBACKEND=Agg
-          ./dist/openfoam-gui/openfoam-gui --self-check
-          ./dist/openfoam-gui/openfoam-gui --smoke-ui
+          rc1=0; rc2=0
+          out1=$(./dist/openfoam-gui/openfoam-gui --self-check 2>&1) || rc1=$?
+          printf '%s\n' "$out1"
+          out2=$(./dist/openfoam-gui/openfoam-gui --smoke-ui 2>&1) || rc2=$?
+          printf '%s\n' "$out2"
+          echo "self-check rc=$rc1 smoke-ui rc=$rc2"
+          cap() { printf '%s' "$1" | tail -c 1500 | tr '\r\n' '  ' | sed 's/%/%25/g'; }
+          if [ "$rc1" -ne 0 ]; then echo "::error::self-check rc=$rc1 output: $(cap "$out1")"; fi
+          if [ "$rc2" -ne 0 ]; then echo "::error::smoke-ui rc=$rc2 output: $(cap "$out2")"; fi
+          if [ "$rc1" -ne 0 ] || [ "$rc2" -ne 0 ]; then exit 1; fi
       - name: Frozen binary MCP smoke test (stdio)
         shell: bash
         run: |
