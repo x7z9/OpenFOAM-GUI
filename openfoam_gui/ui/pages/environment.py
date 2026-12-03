@@ -27,7 +27,7 @@ from openfoam_gui.core.openfoam import (
     TargetEnvironment,
 )
 from openfoam_gui.ui.context import AppContext
-from openfoam_gui.ui.widgets.common import Banner, Card, PageHeader, StatTile
+from openfoam_gui.ui.widgets import Banner, Card, PageHeader, StatTile
 
 
 def _status_pill(text: str, ok: bool | None = None) -> QLabel:
