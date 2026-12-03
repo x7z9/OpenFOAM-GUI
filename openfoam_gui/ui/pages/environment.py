@@ -118,7 +118,7 @@ class EnvironmentPage(QWidget):
         host_grid.setVerticalSpacing(8)
 
         host_grid.addWidget(QLabel("Host platform:"), 0, 0)
-        self.host_label = QLabel(platform_info.host_platform().summary)
+        self.host_label = QLabel(platform_info.host_platform().detail)
         self.host_label.setStyleSheet("font-weight:600;")
         host_grid.addWidget(self.host_label, 0, 1)
 
@@ -321,7 +321,7 @@ class EnvironmentPage(QWidget):
 
     def refresh_distros(self) -> None:
         plat = platform_info.host_platform()
-        self.host_label.setText(plat.summary)
+        self.host_label.setText(plat.detail)
         self._docker_status = docker_mod.detect_docker(timeout=5.0)
         if self._docker_status.ready:
             ver = self._docker_status.server_version or "ok"
@@ -333,7 +333,7 @@ class EnvironmentPage(QWidget):
 
         self.distro_combo.blockSignals(True)
         self.distro_combo.clear()
-        if plat.os_name == "windows":
+        if plat.is_windows:
             distros, err = wsl.list_distros()
             wsl2_distros = [d for d in distros if d.is_wsl2]
             if wsl2_distros:
@@ -372,7 +372,7 @@ class EnvironmentPage(QWidget):
             )
             _set_pill(self.step1_pill, "1. Docker", self._docker_status.ready)
             return TargetEnvironment(kind="docker", bashrc=bashrc, flavor=flavor, docker_image=img)
-        if plat.os_name == "windows":
+        if plat.is_windows:
             distro = self.distro_combo.currentData()
             _set_pill(self.step1_pill, f"1. WSL2 ({distro or 'missing'})", bool(distro))
             return TargetEnvironment(kind="wsl", distro=distro, bashrc=bashrc, flavor=flavor)
