@@ -392,7 +392,7 @@ class EnvironmentPage(QWidget):
             report = openfoam.detect(target)
             self.detection_finished.emit(report)
 
-        self.ctx.executor.submit("detect-openfoam", work)
+        self.ctx.bridge.run("detect-openfoam", work)
 
     def _on_detection_finished(self, report: DetectionReport) -> None:
         self._busy = False
@@ -507,7 +507,7 @@ class EnvironmentPage(QWidget):
             except Exception as exc:
                 self.provision_finished.emit(False, str(exc))
 
-        self.ctx.executor.submit("provision-openfoam", work)
+        self.ctx.bridge.run("provision-openfoam", work)
 
     def _on_provision_finished(self, ok: bool, output: str) -> None:
         self._busy = False
@@ -528,7 +528,7 @@ class EnvironmentPage(QWidget):
             proc = subprocess.run(argv, capture_output=True, text=True, timeout=900, check=False)
             self.provision_finished.emit(proc.returncode == 0, (proc.stdout or "") + (proc.stderr or ""))
 
-        self.ctx.executor.submit("wsl-install", work)
+        self.ctx.bridge.run("wsl-install", work)
 
     def _open_windows_setup(self) -> None:
         win = self.window()
