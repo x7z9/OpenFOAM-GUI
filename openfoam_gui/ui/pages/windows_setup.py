@@ -218,12 +218,12 @@ class WindowsSetupPage(QWidget):
             return
         bridge.run("wsl-doctor", wsl_doctor.diagnose)
 
-    def _on_bridge_finished(self, key: str, ok: bool, payload) -> None:
+    def _on_bridge_finished(self, key: str, payload) -> None:
         if key != "wsl-doctor":
             return
         self.check_button.setEnabled(True)
         self.check_button.setText("Check this PC")
-        if not ok or not isinstance(payload, Diagnosis):
+        if not isinstance(payload, Diagnosis):
             self._log(f"Check failed: {payload}")
             self.ctx.notify("WSL2 check failed", str(payload), "error", source="wsl")
             return
