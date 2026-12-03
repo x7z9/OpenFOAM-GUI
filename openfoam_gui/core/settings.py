@@ -40,6 +40,13 @@ class Settings:
     # packages) the first time the app finds it missing. Never disables the
     # manual flow; can be turned off in Settings.
     auto_provision_openfoam: bool = True
+    # Active OpenFOAM distribution & execution backend (switchable per project):
+    #   openfoam_flavor: 'org' (OpenFOAM.org Foundation v14) | 'com' (OpenFOAM.com ESI Ltd v2412)
+    #   backend: 'auto' | 'wsl' | 'docker' | 'linux'
+    openfoam_flavor: str = "org"
+    backend: str = "auto"
+    docker_image: str = ""
+    wsl_distro: str = ""
 
     def normalized(self) -> Settings:
         self.default_cores = max(1, min(int(self.default_cores or 1), 256))

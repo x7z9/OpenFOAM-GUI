@@ -10,16 +10,18 @@ through the normal workflow: Validate → Run → Monitor.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QListWidget,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -149,6 +151,40 @@ class GeneratorPage(QWidget):
         self.import_hint.setStyleSheet("font-size:11px; color:#64748b;")
         import_card.add_widget(self.import_hint)
         layout.addWidget(import_card)
+
+        # ----------------------------------- Real-Time Code Editor (Dynamic Columns)
+        editor_card = Card(
+            "Real-Time Case Code Editor",
+            "Click any case file one by one to edit in real time. Drag the divider to adjust columns.",
+        )
+        ed_toolbar = QHBoxLayout()
+        self.ed_refresh_btn = QPushButton("↻ Refresh Case Files")
+        self.ed_refresh_btn.clicked.connect(self._refresh_case_files)
+        ed_toolbar.addWidget(self.ed_refresh_btn)
+
+        self.ed_file_label = QLabel("No file selected")
+        self.ed_file_label.setStyleSheet("color:#475569; font-weight:600;")
+        ed_toolbar.addWidget(self.ed_file_label, 1)
+
+        self.ed_save_btn = QPushButton("Save File")
+        self.ed_save_btn.setObjectName("primary")
+        self.ed_save_btn.clicked.connect(self._save_current_code_file)
+        ed_toolbar.addWidget(self.ed_save_btn)
+        editor_card.add_layout(ed_toolbar)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.case_files_list = QListWidget()
+        self.case_files_list.setMinimumWidth(180)
+        self.case_files_list.currentTextChanged.connect(self._load_code_file)
+        splitter.addWidget(self.case_files_list)
+
+        self.code_editor = QPlainTextEdit()
+        self.code_editor.setPlaceholderText("Select a case file on the left to edit its code in real time…")
+        self.code_editor.setStyleSheet("font-family: Consolas, Monaco, monospace; font-size: 12px;")
+        splitter.addWidget(self.code_editor)
+        splitter.setSizes([240, 660])
+        editor_card.add_widget(splitter, 1)
+        layout.addWidget(editor_card, 1)
 
         # ------------------------------------------------------------- log
         log_card = Card("Activity", "Local server status and import results.")
@@ -308,3 +344,41 @@ class GeneratorPage(QWidget):
     def _shutdown(self):
         webassets.stop_local_server(self._httpd)
         self._httpd = None
+
+    def _refresh_case_files(self) -> None:
+        self.case_files_list.clear()
+        case_dir = getattr(self.ctx, "case_dir", None)
+        if not case_dir:
+            return
+        from pathlib import Path as _P
+        root = _P(case_dir)
+        if not root.exists():
+            return
+        for sub in ("0", "constant", "system"):
+            d = root / sub
+            if d.is_dir():
+                for f in sorted(d.rglob("*")):
+                    if f.is_file():
+                        self.case_files_list.addItem(str(f.relative_to(root)))
+
+    def _load_code_file(self, rel_path: str) -> None:
+        if not rel_path:
+            return
+        case_dir = getattr(self.ctx, "case_dir", None)
+        if not case_dir:
+            return
+        from pathlib import Path as _P
+        target = _P(case_dir) / rel_path
+        if target.is_file():
+            self.ed_file_label.setText(rel_path)
+            self.code_editor.setPlainText(target.read_text(encoding="utf-8", errors="replace"))
+
+    def _save_current_code_file(self) -> None:
+        rel_path = self.ed_file_label.text()
+        case_dir = getattr(self.ctx, "case_dir", None)
+        if not case_dir or not rel_path or rel_path == "No file selected":
+            return
+        from pathlib import Path as _P
+        target = _P(case_dir) / rel_path
+        target.write_text(self.code_editor.toPlainText(), encoding="utf-8")
+        self._log(f"Saved {rel_path}")

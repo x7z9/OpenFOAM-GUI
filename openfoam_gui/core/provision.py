@@ -414,3 +414,54 @@ def windows_wsl_missing() -> bool:
 
     distros, _error = list_distros(timeout=15.0)
     return not any(d.is_wsl2 for d in distros)
+
+
+def provision_esi_script() -> str:
+    """Install OpenFOAM.com (ESI / OpenCFD Ltd) v2412 on Ubuntu/Debian."""
+    return """set -eu
+export DEBIAN_FRONTEND=noninteractive
+if [ "$(id -u)" != "0" ]; then
+  echo "error: provisioning must run as root" >&2
+  exit 1
+fi
+if [ -f /usr/lib/openfoam/openfoam2412/etc/bashrc ]; then
+  echo "already-verified: OpenFOAM.com v2412 is present"
+  exit 0
+fi
+apt-get update
+apt-get install -y curl ca-certificates gnupg
+curl -fsSL https://dl.openfoam.com/add-debian-repo.sh | bash
+apt-get update
+apt-get install -y openfoam2412-default
+echo "VERIFIED: OpenFOAM.com v2412 installed"
+"""
+
+
+def docker_pull_plan(flavor: str = "org") -> ProvisionPlan:
+    """Plan a ``docker pull`` for OpenFOAM.org (v14) or OpenFOAM.com (v2412)."""
+    from openfoam_gui.core.docker import (
+        DOCKER_IMAGE_COM_2412,
+        DOCKER_IMAGE_ORG_14,
+        detect_docker,
+        docker_pull_argv,
+    )
+    status = detect_docker()
+    if not status.cli_installed:
+        return ProvisionPlan(
+            supported=False,
+            reason="Docker CLI is not installed. Install Docker Desktop first.",
+            elevation="none",
+        )
+    if not status.daemon_running:
+        return ProvisionPlan(
+            supported=False,
+            reason="Docker Desktop is installed but not running. Start Docker Desktop first.",
+            elevation="none",
+        )
+    image = DOCKER_IMAGE_COM_2412 if flavor == "com" else DOCKER_IMAGE_ORG_14
+    return ProvisionPlan(
+        supported=True,
+        reason=f"Pulling official Docker image {image}.",
+        argv=docker_pull_argv(image),
+        elevation="none",
+    )

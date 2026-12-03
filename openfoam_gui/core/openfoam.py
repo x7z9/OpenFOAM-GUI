@@ -44,18 +44,25 @@ PROBE_TOOL_NAMES = [
 ]
 
 
+ESI_2412_BASHRC = "/usr/lib/openfoam/openfoam2412/etc/bashrc"
+
+
 @dataclass(frozen=True)
 class TargetEnvironment:
     """Where OpenFOAM lives (or should live)."""
 
-    kind: str  # 'linux' | 'wsl'
+    kind: str  # 'linux' | 'wsl' | 'docker'
     distro: str | None = None  # WSL distro name, e.g. 'Ubuntu-24.04'
     bashrc: str = FOUNDATION_14_BASHRC
+    flavor: str = "org"  # 'org' (Foundation) | 'com' (ESI / OpenCFD Ltd)
+    docker_image: str | None = None
 
     @property
     def label(self) -> str:
         if self.kind == "wsl":
             return f"WSL2 ({self.distro or 'default distro'})"
+        if self.kind == "docker":
+            return f"Docker ({self.docker_image or 'OpenFOAM'})"
         return "Native Linux"
 
 
@@ -117,6 +124,9 @@ def detect(
     script = _probe_script(target.bashrc)
     if target.kind == "wsl":
         argv = posix_invocation(script, is_windows=os.name == "nt", wsl_distro=target.distro)
+    elif target.kind == "docker":
+        from openfoam_gui.core.docker import DOCKER_IMAGE_ORG_14, docker_run_argv
+        argv = docker_run_argv(target.docker_image or DOCKER_IMAGE_ORG_14, script)
     else:
         argv = ["bash", "-lc", script]
 
