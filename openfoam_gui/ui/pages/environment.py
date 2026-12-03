@@ -432,12 +432,12 @@ class EnvironmentPage(QWidget):
         self.tile_bashrc.set_value("found" if report.bashrc_present else "missing")
 
         if ok:
-            self.verdict_banner.set_banner(
+            self.verdict_banner.set_text(
                 f"OpenFOAM ({report.target.flavor}) v{report.version} is ready on {report.target.label}.",
                 "ok",
             )
         else:
-            self.verdict_banner.set_banner(
+            self.verdict_banner.set_text(
                 f"OpenFOAM ({report.target.flavor}) is not ready on {report.target.label}. "
                 "Click Download / Install above, or switch Backend to Docker.",
                 "warn",
