@@ -440,7 +440,7 @@ class EnvironmentPage(QWidget):
             self.verdict_banner.set_text(
                 f"OpenFOAM ({report.target.flavor}) is not ready on {report.target.label}. "
                 "Click Download / Install above, or switch Backend to Docker.",
-                "warn",
+                "warning",
             )
 
         self.tools_table.setRowCount(len(report.tools))
