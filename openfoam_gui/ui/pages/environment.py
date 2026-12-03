@@ -118,7 +118,7 @@ class EnvironmentPage(QWidget):
         host_grid.setVerticalSpacing(8)
 
         host_grid.addWidget(QLabel("Host platform:"), 0, 0)
-        self.host_label = QLabel(platform_info.host_platform().label)
+        self.host_label = QLabel(platform_info.host_platform().summary)
         self.host_label.setStyleSheet("font-weight:600;")
         host_grid.addWidget(self.host_label, 0, 1)
 
@@ -321,7 +321,7 @@ class EnvironmentPage(QWidget):
 
     def refresh_distros(self) -> None:
         plat = platform_info.host_platform()
-        self.host_label.setText(plat.label)
+        self.host_label.setText(plat.summary)
         self._docker_status = docker_mod.detect_docker(timeout=5.0)
         if self._docker_status.ready:
             ver = self._docker_status.server_version or "ok"
