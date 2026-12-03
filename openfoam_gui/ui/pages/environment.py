@@ -426,10 +426,10 @@ class EnvironmentPage(QWidget):
         _set_pill(self.step3_pill, "3. Installed" if ok else "3. Needs Install", ok)
         _set_pill(self.step4_pill, "4. Ready" if ok else "4. Not Ready", ok)
 
-        self.tile_version.set_value(report.version or "—", ok)
+        self.tile_version.set_value(report.version or "—")
         self.tile_os.set_value(report.os_pretty or report.target.label)
         self.tile_cores.set_value(report.hwcores or "—")
-        self.tile_bashrc.set_value("found" if report.bashrc_present else "missing", report.bashrc_present)
+        self.tile_bashrc.set_value("found" if report.bashrc_present else "missing")
 
         if ok:
             self.verdict_banner.set_banner(
